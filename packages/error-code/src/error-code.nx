@@ -1,0 +1,19 @@
+class ErrorCode {
+  internalServerError(): string { return "INTERNAL_SERVER_ERROR"; }
+  unauthorized(): string { return "UNAUTHORIZED"; }
+  forbidden(): string { return "FORBIDDEN"; }
+  userNotFound(): string { return "USER_NOT_FOUND"; }
+  emailAlreadyExists(): string { return "EMAIL_ALREADY_EXISTS"; }
+  usernameAlreadyExists(): string { return "USERNAME_ALREADY_EXISTS"; }
+  articleNotFound(): string { return "ARTICLE_NOT_FOUND"; }
+  commentNotFound(): string { return "COMMENT_NOT_FOUND"; }
+  validationError(): string { return "VALIDATION_ERROR"; }
+  usernameRequired(): string { return "USERNAME_REQUIRED"; }
+  usernameTooShort(): string { return "USERNAME_TOO_SHORT"; }
+  usernameInvalidFormat(): string { return "USERNAME_INVALID_FORMAT"; }
+  emailInvalid(): string { return "EMAIL_INVALID"; }
+  titleRequired(): string { return "TITLE_REQUIRED"; }
+  descriptionRequired(): string { return "DESCRIPTION_REQUIRED"; }
+  bodyRequired(): string { return "BODY_REQUIRED"; }
+  commentBodyRequired(): string { return "COMMENT_BODY_REQUIRED"; }
+}
