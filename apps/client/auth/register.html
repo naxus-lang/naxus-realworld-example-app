@@ -1,0 +1,26 @@
+<section class="registration">
+  <a [routerLink]="HomeRoute">ホームに戻る</a>
+  <h1>新規登録</h1>
+  <div aria-live="polite">
+    <p role="status">{{ message }}</p>
+    <p class="result">{{ outcome }}</p>
+  </div>
+  @if (ticket > 0) {
+    @if (phase == "register") {
+      <button type="button" (click)="cancelWrite()">登録通信を取消</button>
+    } @else {
+      <button type="button" (click)="cancelRead()">照会取消</button>
+    }
+  } @else {
+    @if (signedIn == false) {
+      @if (email != "") {
+        <p class="email">{{ email }}</p>
+        <label for="username">ユーザー名</label>
+        <input #nameInput id="username" autocomplete="off" [value]="username" (input)="change(nameInput.value)">
+        <small>半角英数字とアンダースコアで3文字以上。試験用の名前を入力してください。</small>
+        <button type="button" class="action" (click)="submit()">登録する</button>
+      }
+      <button type="button" (click)="retry()">状態を再確認</button>
+    }
+  }
+</section>

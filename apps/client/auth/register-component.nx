@@ -1,0 +1,193 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { Router } from "@naxus/router/router";
+import { HomeRoute } from "../home-route.nx";
+import { PendingRegistrationDto } from "contracts/pending-registration-dto";
+import { RegisterRequest } from "contracts/register-request";
+import { RegisterDto } from "contracts/register-dto";
+import { AnonymousSessionDto } from "contracts/anonymous-session-dto";
+import { SessionDto } from "contracts/session-dto";
+import { ErrorDto } from "contracts/error-dto";
+import { ValidationDto } from "contracts/validation-dto";
+
+@Component({ selector: "app-register", templateUrl: "./register.html" })
+class RegisterComponent {
+  ticket: int = 0;
+  phase: string = "";
+  email: string = "";
+  username: string = "";
+  sent: string = "";
+  message: string = "";
+  outcome: string = "";
+  signedIn: boolean = false;
+
+  constructor(private http: HttpClient, private router: Router) {}
+
+  onInit(): void { this.lookup(); }
+
+  lookup(): void {
+    if (this.ticket == 0) {
+      this.email = "";
+      this.phase = "pending";
+      this.message = "登録の保留状態を確認中";
+      this.ticket = this.http.request("GET", "/api/auth/pending-registration", "", this.loaded);
+      if (this.ticket == 0) { this.message = "保留状態は未確認です"; }
+    }
+  }
+
+  loaded(): void {
+    this.readPending();
+    this.ticket = 0;
+  }
+
+  readPending(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "保留状態を確認できませんでした";
+    if (status == 0) { return 0; }
+    this.message = "HTTP " + this.http.decimal(status) + " 保留状態を確認できませんでした";
+    if (status != 200) { return 0; }
+    let mime = this.http.contentType(this.ticket);
+    let raw = this.http.body(this.ticket);
+    this.message = "保留情報の応答形式が正しくありません";
+    if (raw == "") {
+      if (mime == "") { this.message = "保留中の登録はありません"; }
+      return 0;
+    }
+    if (mime != "application/json") { return 0; }
+    let data = Json.decodeStrict<PendingRegistrationDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (data.email == "") { return 0; }
+    this.email = data.email;
+    this.message = "次のメールアドレスで登録します";
+    return 1;
+  }
+
+  change(value: string): void { this.username = value; }
+
+  submit(): void {
+    if (this.ticket == 0) {
+      if (this.email != "") {
+        this.sent = this.username;
+        let row = new RegisterRequest { username: this.sent };
+        let body = Json.encodeFields<RegisterRequest>(row);
+        this.phase = "register";
+        this.outcome = "";
+        this.message = "登録中";
+        this.ticket = this.http.write("POST", "/api/auth/register", body, this.finished);
+        if (this.ticket == 0) {
+          this.outcome = "登録要求を送信できませんでした";
+          this.lookup();
+        }
+      }
+    }
+  }
+
+  finished(): void {
+    let result = this.readResult();
+    this.ticket = 0;
+    if (result == 1) {
+      this.router.replace<HomeRoute>();
+    } else {
+      this.confirm();
+    }
+  }
+
+  readResult(): int {
+    let status = this.http.status(this.ticket);
+    this.outcome = "通信に失敗しました。登録結果は未確認です";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.outcome = prefix + " 応答形式が正しくありません。登録結果は未確認です";
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    if (status == 422) {
+      let errors = Json.decodeStrict<ValidationDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (errors.errorCode != "VALIDATION_ERROR") { return 0; }
+      if (errors.errors.length() == 0) { return 0; }
+      let message = prefix + " ユーザー名を確認してください";
+      for (let i = 0; i < errors.errors.length(); i = i + 1) {
+        if (errors.errors[i].field != "username") { return 0; }
+        if (errors.errors[i].code == "") { return 0; }
+        message = message + " " + errors.errors[i].code;
+      }
+      this.outcome = message;
+      return 0;
+    }
+    if (status >= 400) {
+      let error = Json.decodeStrict<ErrorDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      this.outcome = prefix + " 登録に失敗しました " + error.errorCode;
+      return 0;
+    }
+    if (status != 201) { return 0; }
+    let result = Json.decodeStrict<RegisterDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (result.id == "") { return 0; }
+    if (result.email != this.email) { return 0; }
+    if (result.username == "") { return 0; }
+    if (result.username != this.sent) { return 0; }
+    return 1;
+  }
+
+  // Only an anonymous session permits a second pending lookup. Never retry POST.
+  confirm(): void {
+    this.email = "";
+    this.phase = "session";
+    this.message = "ログイン状態を確認中";
+    this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.checked);
+    if (this.ticket == 0) { this.message = "ログイン状態は未確認です"; }
+  }
+
+  checked(): void {
+    let anonymous = this.readSession();
+    this.ticket = 0;
+    if (anonymous == 1) { this.lookup(); }
+  }
+
+  readSession(): int {
+    this.message = "ログイン状態は未確認です";
+    if (this.http.status(this.ticket) != 200) { return 0; }
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    let guest = Json.decodeStrict<AnonymousSessionDto>(raw);
+    if (Json.peekDecodeOk()) {
+      if (guest.authenticated == false) { return 1; }
+      return 0;
+    }
+    let session = Json.decodeStrict<SessionDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (session.authenticated == false) { return 0; }
+    if (session.user.username == "") { return 0; }
+    this.signedIn = true;
+    this.message = session.user.username + " としてログイン中";
+    return 0;
+  }
+
+  retry(): void {
+    if (this.ticket == 0) {
+      if (this.phase == "session") { this.confirm(); }
+      else { this.lookup(); }
+    }
+  }
+
+  cancelWrite(): void {
+    if (this.phase == "register") {
+      if (this.ticket > 0) {
+        this.http.cancel(this.ticket);
+        this.ticket = 0;
+        this.outcome = "通信を取り消しました。登録結果は未確認です";
+        this.confirm();
+      }
+    }
+  }
+
+  cancelRead(): void {
+    if (this.phase != "register") {
+      if (this.ticket > 0) {
+        this.http.cancel(this.ticket);
+        this.ticket = 0;
+        this.message = "照会を取り消しました。状態は未確認です";
+      }
+    }
+  }
+}

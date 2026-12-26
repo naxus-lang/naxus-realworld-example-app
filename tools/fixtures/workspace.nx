@@ -1,0 +1,16 @@
+import { TagsDto } from "contracts/tags-dto";
+import { ErrorCode } from "error-code/error-code";
+
+class App {
+  constructor(private codes: ErrorCode) {}
+
+  run() {
+    console.log(this.codes.validationError());
+    let result = new TagsDto { tags: new List<string> {} };
+    result.tags.add("Naxus");
+    result.tags.add("日本語");
+    console.log(result.tags.length());
+    console.log(result.tags[1]);
+    return 0.0;
+  }
+}

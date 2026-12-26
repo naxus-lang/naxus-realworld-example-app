@@ -1,0 +1,18 @@
+class RegistrationName {
+  allowed(ch: int): boolean {
+    if (ch == 95) { return true; }
+    if (47 < ch) { if (ch < 58) { return true; } }
+    if (64 < ch) { if (ch < 91) { return true; } }
+    if (96 < ch) { if (ch < 123) { return true; } }
+    return false;
+  }
+
+  validFormat(name: string): boolean {
+    let size = name.length();
+    if (size == 0) { return false; }
+    for (let i = 0; i < size; i = i + 1) {
+      if (this.allowed(name.codePointAt(i)) == false) { return false; }
+    }
+    return true;
+  }
+}

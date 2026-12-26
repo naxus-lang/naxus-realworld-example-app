@@ -1,0 +1,66 @@
+import { Controller } from "@naxus/http/controller";
+import { Put } from "@naxus/http/put";
+import { Delete } from "@naxus/http/delete";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { UpdateArticleRequest } from "contracts/update-article-request";
+import { ValidationDto } from "contracts/validation-dto";
+import { ValidationIssueDto } from "contracts/validation-issue-dto";
+import { ErrorCode } from "error-code/error-code";
+import { ArticleWrite } from "../article-write.nx";
+
+@Controller("/api/articles")
+class EditArticleController {
+  constructor(private codes: ErrorCode, private write: ArticleWrite) {}
+
+  unavailable(slug: string): HttpResponse {
+    if (slug == "first") { return this.write.failure(403.0, this.codes.forbidden(), "FORBIDDEN"); }
+    return this.write.failure(404.0, this.codes.articleNotFound(), "ARTICLE_NOT_FOUND");
+  }
+
+  invalid(field: string, reason: string): HttpResponse {
+    let error = new ValidationDto {
+      errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    error.errors.add(new ValidationIssueDto { field: field, code: reason });
+    return new HttpResponse { status: 422.0, contentType: "application/json", body: Json.encode(error) };
+  }
+
+  @Put("/:slug")
+  update(req: HttpRequest) {
+    let status = this.write.check(req);
+    if (status != 0) { return this.write.reject(req, status); }
+    let input = Json.decodePatch<UpdateArticleRequest>(req.body);
+    let path = Json.peekDecodeError();
+    if (path == "$json") { return this.write.failure(400.0, "", "Invalid JSON"); }
+    if (path == "$duplicate") { return this.write.failure(400.0, "", "Duplicate field"); }
+    if (path == "article") { return this.invalid(path, "Expected an article object"); }
+    if (path != "") { return this.invalid(path, "Expected a string"); }
+    let edit = input.article;
+    let title = "Transport";
+    let description = "概要";
+    let body = "変更";
+    if (Json.inputState(edit, "title") != "omit") {
+      if (edit.title == null) { return this.invalid("article.title", this.codes.titleRequired()); }
+      if (edit.title == "") { return this.invalid("article.title", this.codes.titleRequired()); }
+      title = edit.title;
+    }
+    if (Json.inputState(edit, "description") != "omit") { description = edit.description; }
+    if (Json.inputState(edit, "body") != "omit") {
+      if (edit.body == null) { return this.invalid("article.body", this.codes.bodyRequired()); }
+      body = edit.body;
+    }
+    let slug = Http.param("slug");
+    if (this.write.owner(slug) == false) { return this.unavailable(slug); }
+    return this.write.ownedResponse(slug, title, description, body, false);
+  }
+
+  @Delete("/:slug")
+  remove(req: HttpRequest) {
+    let status = this.write.check(req);
+    if (status != 0) { return this.write.reject(req, status); }
+    let slug = Http.param("slug");
+    if (this.write.owner(slug) == false) { return this.unavailable(slug); }
+    return new HttpResponse { status: 204.0, body: "", contentType: "" };
+  }
+}

@@ -1,0 +1,3 @@
+struct PendingRegistrationDto {
+  email: string;
+}

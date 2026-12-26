@@ -1,0 +1,26 @@
+<aside class="session" aria-label="試験用アカウント">
+  <div aria-live="polite">
+    <p class="session-state">{{ message }}</p>
+    @if (signedIn) { <strong class="session-name">{{ username }}</strong> }
+    <p class="session-result">{{ outcome }}</p>
+  </div>
+  @if (ticket > 0) {
+    @if (action != "") {
+      <button type="button" (click)="cancelAction()">{{ label }}通信を取消</button>
+    } @else {
+      <button type="button" (click)="cancelRead()">照会取消</button>
+    }
+  } @else {
+    @if (confirmed) {
+      @if (signedIn) {
+        <button type="button" (click)="me()">利用者を照会</button>
+        <button type="button" (click)="refresh()">セッションを更新</button>
+        <button type="button" (click)="logout()">ログアウト</button>
+      } @else {
+        <a href="/api/auth/login/google">試験用ログイン</a>
+        <a class="resume" href="/register">登録を再開</a>
+      }
+    }
+    <button type="button" (click)="reload()">状態を再確認</button>
+  }
+</aside>

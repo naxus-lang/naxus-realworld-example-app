@@ -1,0 +1,140 @@
+import { Head } from "@naxus/http/head";
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { Post } from "@naxus/http/post";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { AnonymousSessionDto } from "contracts/anonymous-session-dto";
+import { SessionDto } from "contracts/session-dto";
+import { SessionUserDto } from "contracts/session-user-dto";
+import { CurrentUserDto } from "contracts/current-user-dto";
+import { RefreshDto } from "contracts/refresh-dto";
+import { LogoutDto } from "contracts/logout-dto";
+import { ErrorCode } from "error-code/error-code";
+import { InputError } from "../input-error.nx";
+import { SessionCookies } from "./session-cookies.nx";
+
+@Controller("/api/auth")
+class AuthController {
+  constructor(private cookies: SessionCookies, private codes: ErrorCode) {}
+
+  @Head("/check-session")
+  sessionHeaders(req: HttpRequest) {
+    return this.session(req);
+  }
+
+  @Get("/check-session")
+  session(req: HttpRequest) {
+    this.cookies.prepare();
+    let name = this.cookies.sessionName();
+    if (name == "") {
+      let anonymous = new AnonymousSessionDto { authenticated: false };
+      return Http.json(anonymous);
+    }
+    let email = this.cookies.newEmail();
+    if (name == "local_writer") { email = "local@example.invalid"; }
+    let result = new SessionDto {
+      authenticated: true, user: new SessionUserDto {
+        username: name, email: email, bio: "", image: ""
+      }
+    };
+    return Http.json(result);
+  }
+
+  @Get("/login/google")
+  start(req: HttpRequest) {
+    this.cookies.prepare();
+    return Http.redirect("/api/auth/local-consent");
+  }
+
+  // Stand-in for the external provider. Both destinations are fixed local links.
+  @Get("/local-consent")
+  consent(req: HttpRequest) {
+    return new HttpResponse {
+      status: 200.0, contentType: "text/html; charset=utf-8",
+      body: '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>試験用ログイン</title><style>body{font:16px/1.7 system-ui;background:#f6f8f5;color:#18372e;margin:12vh auto;padding:1rem;max-width:32rem}main{background:white;padding:2rem;border-radius:1rem;border:1px solid #dbe4de}h1{font-size:1.4rem}a{display:inline-block;color:#164b38;padding:.6rem 1rem}a:first-of-type{background:#186046;color:white;border-radius:.5rem}</style><main><h1>試験用ログイン</h1><p>既存の local_writer でログインするか、新しい利用者を登録できます。Google には接続しません。</p><a href="/api/auth/callback?code=local">ログインする</a><a href="/api/auth/callback?code=new">新規登録に進む</a><a href="/api/auth/callback?error=access_denied">キャンセル</a></main></html>'
+    };
+  }
+
+  @Get("/callback")
+  callback(req: HttpRequest) {
+    this.cookies.prepare();
+    let q = Http.queryValues(req.query);
+    if (q.valid() == false) { return Http.redirect("/login?error=invalid_request"); }
+    if (1 < q.count("error")) { return Http.redirect("/login?error=invalid_request"); }
+    if (q.count("error") == 1) {
+      if (q.hasNul("error")) { return Http.redirect("/login?error=invalid_request"); }
+      let reason = q.first("error");
+      // Even if every byte needs three encoded bytes, the URL fits in 2048.
+      if (678 < Http.byteLength(reason)) { return Http.redirect("/login?error=invalid_request"); }
+      if (reason != "") { return Http.redirect("/login", "error", reason); }
+    }
+    if (q.count("code") == 0) { return Http.redirect("/login?error=no_code"); }
+    if (q.count("code") != 1) { return Http.redirect("/login?error=invalid_request"); }
+    if (q.hasNul("code")) { return Http.redirect("/login?error=invalid_request"); }
+    if (q.first("code") == "") { return Http.redirect("/login?error=no_code"); }
+    if (q.first("code") == "empty") { return Http.redirect("/login?error=no_id_token"); }
+    if (q.first("code") == "new") {
+      this.cookies.beginRegistration();
+      return Http.redirect("/register");
+    }
+    if (q.first("code") != "local") { return Http.redirect("/login?error=invalid_token"); }
+    this.cookies.issue();
+    return Http.redirect("/");
+  }
+
+  failure(status: double, code: string, message: string): HttpResponse {
+    let error = new InputError { errorCode: code, message: message };
+    return new HttpResponse { status: status, body: Json.encode(error), contentType: "application/json" };
+  }
+
+  @Get("/me")
+  me(req: HttpRequest) {
+    this.cookies.prepare();
+    let name = this.cookies.guardedName();
+    if (name == "") {
+      return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized());
+    }
+    let user = new CurrentUserDto { id: this.cookies.userId(name), username: name };
+    return Http.json(user);
+  }
+
+  @Post("/refresh")
+  refresh(req: HttpRequest) {
+    return this.changeSession(req, true);
+  }
+
+  @Post("/logout")
+  logout(req: HttpRequest) {
+    return this.changeSession(req, false);
+  }
+
+  changeSession(req: HttpRequest, renew: boolean): HttpResponse {
+    if (102400 < Http.byteLength(req.body)) { return this.failure(413.0, "", "Payload too large"); }
+    if (req.body != "") {
+      if (Http.isJson(req) == false) { return this.failure(415.0, "", "Expected application/json"); }
+      if (Json.isObjectOrArray(req.body) == false) { return this.failure(400.0, "", "Invalid JSON"); }
+    }
+    if (this.cookies.verified(req) == false) {
+      return this.failure(403.0, this.codes.forbidden(), "Invalid CSRF token");
+    }
+    this.cookies.prepare();
+    if (renew) {
+      // Explicit renewal always checks refresh, even with a valid access cookie.
+      if (Http.cookie("refresh-token") == "") {
+        return this.failure(401.0, "", "No refresh token provided");
+      }
+      let name = this.cookies.refreshName();
+      if (name == "") {
+        this.cookies.clear();
+        return this.failure(401.0, "", "Invalid or expired refresh token");
+      }
+      this.cookies.issueAccess(name);
+      let updated = new RefreshDto { success: true };
+      return Http.json(updated);
+    }
+    this.cookies.clear();
+    let result = new LogoutDto { success: true };
+    return Http.json(result);
+  }
+}

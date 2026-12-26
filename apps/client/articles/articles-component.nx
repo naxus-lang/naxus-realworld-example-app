@@ -1,0 +1,172 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { MultipleArticlesDto } from "contracts/multiple-articles-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ErrorDto } from "contracts/error-dto";
+import { ArticleRow } from "./article-row.nx";
+import { IssueRow } from "./issue-row.nx";
+
+@Component({ selector: "app-articles", templateUrl: "./articles.html" })
+class ArticlesComponent {
+  ticket: int = 0;
+  message: string = "";
+  total: int = 0;
+  rows: List<ArticleRow> = new List<ArticleRow> {};
+  issues: List<IssueRow> = new List<IssueRow> {};
+  applied: string = "未取得";
+  pending: string = "";
+  tag: string = "";
+  author: string = "";
+  favorited: string = "";
+  offset: string = "";
+  limit: string = "";
+  hasTag: boolean = false;
+  hasAuthor: boolean = false;
+  hasFavorited: boolean = false;
+  hasOffset: boolean = false;
+  hasLimit: boolean = false;
+
+  constructor(private http: HttpClient) {}
+
+  onInit(): void { this.search(); }
+
+  setTag(value: string): void { this.tag = value; this.hasTag = true; }
+  setAuthor(value: string): void { this.author = value; this.hasAuthor = true; }
+  setFavorited(value: string): void { this.favorited = value; this.hasFavorited = true; }
+  setOffset(value: string): void { this.offset = value; this.hasOffset = true; }
+  setLimit(value: string): void { this.limit = value; this.hasLimit = true; }
+
+  reset(): void {
+    this.tag = "";
+    this.author = "";
+    this.favorited = "";
+    this.offset = "";
+    this.limit = "";
+    this.hasTag = false;
+    this.hasAuthor = false;
+    this.hasFavorited = false;
+    this.hasOffset = false;
+    this.hasLimit = false;
+    this.search();
+  }
+
+  append(query: string, name: string, value: string): string {
+    let separator = "&";
+    if (query == "") { separator = "?"; }
+    return query + separator + this.http.queryPart(name) + "=" + this.http.queryPart(value);
+  }
+
+  condition(summary: string, label: string, value: string): string {
+    let prefix = "";
+    if (summary != "") { prefix = summary + " ／ "; }
+    return prefix + label + "「" + value + "」";
+  }
+
+  search(): void {
+    let query = "";
+    let summary = "";
+    if (this.hasTag) {
+      query = this.append(query, "tag", this.tag);
+      summary = this.condition(summary, "タグ", this.tag);
+    }
+    if (this.hasAuthor) {
+      query = this.append(query, "author", this.author);
+      summary = this.condition(summary, "著者", this.author);
+    }
+    if (this.hasFavorited) {
+      query = this.append(query, "favorited", this.favorited);
+      summary = this.condition(summary, "お気に入りにした人", this.favorited);
+    }
+    if (this.hasOffset) {
+      query = this.append(query, "offset", this.offset);
+      summary = this.condition(summary, "開始位置", this.offset);
+    }
+    if (this.hasLimit) {
+      query = this.append(query, "limit", this.limit);
+      summary = this.condition(summary, "表示件数", this.limit);
+    }
+    this.http.cancel(this.ticket);
+    this.pending = summary;
+    if (query == "") { this.pending = "すべて"; }
+    this.message = "読み込み中";
+    let empty = new List<IssueRow> {};
+    this.issues = empty;
+    this.ticket = this.http.request("GET", "/api/articles" + query, "", this.loaded);
+  }
+
+  cancel(): void {
+    if (this.ticket > 0) {
+      this.http.cancel(this.ticket);
+      this.ticket = 0;
+      this.message = "検索を取り消しました";
+    }
+  }
+
+  loaded(): void {
+    this.read();
+    this.ticket = 0;
+  }
+
+  validationError(prefix: string, raw: string): int {
+    let validation = Json.decodeStrict<ValidationDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
+    let issues = new List<IssueRow> {};
+    for (let k = 0; k < validation.errors.length(); k = k + 1) {
+      issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: validation.errors[k].code });
+    }
+    this.issues = issues;
+    this.message = prefix + " 入力を確認してください";
+    return 0;
+  }
+
+  failure(status: int, raw: string): int {
+    let prefix = "HTTP " + this.http.decimal(status);
+    if (status == 422) { return this.validationError(prefix, raw); }
+    let failure = Json.decodeStrict<ErrorDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    this.message = prefix + " 取得に失敗しました";
+    return 0;
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "通信に失敗しました";
+    if (status == 0) { return 0; }
+    this.message = "HTTP " + this.http.decimal(status) + " 応答形式が正しくありません";
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    if (status != 200) { return this.failure(status, raw); }
+    let page = Json.decodeStrict<MultipleArticlesDto>(raw);
+    let error = Json.peekDecodeError();
+    if (error != "") {
+      this.message = this.message + "（" + error + "）";
+      return 0;
+    }
+    if (page.articlesCount < 0) { return 0; }
+    let items = new List<ArticleRow> {};
+    for (let i = 0; i < page.articles.length(); i = i + 1) {
+      let article = page.articles[i];
+      if (article.favoritesCount < 0) { return 0; }
+      for (let j = 0; j < i; j = j + 1) {
+        if (page.articles[j].slug == article.slug) { return 0; }
+      }
+      let summary = article.description.text;
+      if (article.description.isNull) { summary = "概要なし"; }
+      let tags = "";
+      for (let n = 0; n < article.tagList.length(); n = n + 1) {
+        if (n > 0) { tags = tags + " · "; }
+        tags = tags + article.tagList[n];
+      }
+      items.add(new ArticleRow {
+        slug: article.slug, title: article.title, summary: summary, author: article.author.username,
+        created: article.createdAt, favorites: article.favoritesCount, tags: tags
+      });
+    }
+    this.rows = items;
+    this.total = page.articlesCount;
+    this.applied = this.pending;
+    this.message = "このページに記事はありません";
+    if (page.articles.length() > 0) { this.message = this.http.decimal(page.articles.length()) + " 件を表示"; }
+    return 1;
+  }
+}

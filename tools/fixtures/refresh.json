@@ -1,0 +1,38 @@
+{
+  "anon": {
+    "authenticated": false
+  },
+  "guest": {
+    "errorCode": "UNAUTHORIZED",
+    "message": "UNAUTHORIZED"
+  },
+  "missing": {
+    "errorCode": "",
+    "message": "No refresh token provided"
+  },
+  "register": {
+    "id": ":id",
+    "username": "new_writer",
+    "email": "new@example.invalid"
+  },
+  "signed": {
+    "authenticated": true,
+    "user": {
+      "username": "new_writer",
+      "email": "new@example.invalid",
+      "bio": "",
+      "image": ""
+    }
+  },
+  "both": {
+    "id": ":id",
+    "username": "new_writer"
+  },
+  "explicit": {
+    "success": true
+  },
+  "invalid": {
+    "errorCode": "",
+    "message": "Invalid or expired refresh token"
+  }
+}

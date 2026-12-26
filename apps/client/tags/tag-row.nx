@@ -1,0 +1,4 @@
+struct TagRow {
+  position: int;
+  label: string;
+}

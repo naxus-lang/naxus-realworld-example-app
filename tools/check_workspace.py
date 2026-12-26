@@ -35,10 +35,16 @@ def run(root, app, profile, expected):
         raise ValueError((app, profile, actual, expected))
 
 
-def copy_workspace(root):
+def copy_workspace(root, *, fixture=True):
     shutil.copyfile(ROOT / "naxus.workspace.toml", root / "naxus.workspace.toml")
     for folder in boundaries.MEMBERS.values():
         shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns(".naxus"))
+
+    # Retain the M27.2 command-line ownership and isolation checks. The live
+    # programs now need a browser and a loopback HTTP server (check_tags.py).
+    if fixture:
+        for app in boundaries.APPS:
+            shutil.copyfile(ROOT / "tools/fixtures/workspace.nx", root / boundaries.MEMBERS[app] / "main.nx")
 
 
 def fingerprints(root, app):
@@ -112,11 +118,21 @@ def negative(root, app, other):
 
     entry = base / "main.nx"
     source = entry.read_text()
+    for source_path, type_name in boundaries.SDK[other].items():
+        entry.write_text(f'import {{ {type_name} }} from "{source_path}";\n' + source)
+        reject(root, app, "non-public import")
+    for source_path in boundaries.SDK[app]:
+        entry.write_text(f'import {{ Wrong }} from "{source_path}";\n' + source)
+        reject(root, app, "non-public import")
+    entry.write_text(source)
     for public in boundaries.PUBLIC:
+        imported = source
+        if public not in source:
+            imported = f'import {{ {boundaries.PUBLIC[public]} }} from "{public}";\n' + source
         package, file = public.split("/")
-        entry.write_text(source.replace(public, f"../../packages/{package}/src/{file}.nx"))
+        entry.write_text(imported.replace(public, f"../../packages/{package}/src/{file}.nx"))
         reject(root, app, "non-public import", "NX2612")
-        entry.write_text(source.replace(boundaries.PUBLIC[public], "Internal"))
+        entry.write_text(imported.replace(boundaries.PUBLIC[public], "Internal"))
         reject(root, app, "non-public import", "unresolved")
     entry.write_text(source)
 
@@ -149,8 +165,7 @@ def main():
         success(cli(ROOT, app, "check"))
         for profile in PROFILES:
             build(ROOT, app, profile)
-            run(ROOT, app, profile, EXPECTED)
-            print(app, profile, "OK")
+            print(app, profile, "application built")
     with TemporaryDirectory() as temp:
         shared_edit(Path(temp).resolve())
     for app, other in (("client", "server"), ("server", "client")):

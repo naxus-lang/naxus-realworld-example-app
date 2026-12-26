@@ -1,0 +1,5 @@
+struct IssueRow {
+  position: int;
+  field: string;
+  code: string;
+}

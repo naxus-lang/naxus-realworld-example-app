@@ -1,0 +1,4 @@
+struct InputError {
+  errorCode: string;
+  message: string;
+}

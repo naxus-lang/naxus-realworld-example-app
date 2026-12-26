@@ -1,0 +1,125 @@
+{
+  "edit": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Transport",
+        "description": "概要",
+        "body": "変更",
+        "tagList": [
+          "a",
+          "b",
+          "a"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "put-empty": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Transport",
+        "description": "概要",
+        "body": "変更",
+        "tagList": [
+          "a",
+          "b",
+          "a"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "put-blank": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Transport",
+        "description": "",
+        "body": "",
+        "tagList": [
+          "a",
+          "b",
+          "a"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "put-no-title": {
+    "status": 422,
+    "response": {
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Validation Failed",
+      "errors": []
+    }
+  },
+  "put-null": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Transport",
+        "description": null,
+        "body": "",
+        "tagList": [
+          "a",
+          "b",
+          "a"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "remove": {
+    "status": 204,
+    "response": null
+  },
+  "remove-again": {
+    "status": 404,
+    "response": {
+      "errorCode": "ARTICLE_NOT_FOUND",
+      "message": "ARTICLE_NOT_FOUND"
+    }
+  }
+}

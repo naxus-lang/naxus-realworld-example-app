@@ -1,0 +1,5 @@
+struct RegisterDto {
+  id: string;
+  username: string;
+  email: string;
+}

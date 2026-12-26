@@ -1,0 +1,135 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { SingleArticleDto } from "contracts/single-article-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ErrorDto } from "contracts/error-dto";
+
+@Component({ selector: "app-favorite-article", templateUrl: "./favorite-article.html" })
+class FavoriteArticleComponent {
+  slug: string = "last";
+  ticket: int = 0;
+  preparing: boolean = false;
+  method: string = "";
+  target: string = "";
+  url: string = "";
+  pending: string = "";
+  message: string = "";
+  confirmed: boolean = false;
+  resultSlug: string = "";
+  resultTitle: string = "";
+  author: string = "";
+  state: string = "";
+  count: int = 0;
+
+  constructor(private http: HttpClient) {}
+
+  setSlug(value: string): void { this.slug = value; }
+  add(): void { this.start("POST", "{}"); }
+  remove(): void { this.start("DELETE", ""); }
+
+  start(method: string, payload: string): void {
+    if (this.ticket == 0) {
+      let part = this.http.segment(this.slug);
+      let valid = true;
+      if (part == "") { valid = false; }
+      if (part == ".") { valid = false; }
+      if (part == "..") { valid = false; }
+      if (part.contains("%00")) { valid = false; }
+      if (valid) {
+        this.target = this.slug;
+        this.url = "/api/articles/" + part + "/favorite";
+        this.method = method;
+        this.pending = payload;
+        this.send();
+        if (this.ticket == 0) {
+          this.message = "送信準備中";
+          this.preparing = true;
+          this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.ready);
+        }
+      } else {
+        this.message = "記事の識別子を確認してください";
+      }
+    }
+  }
+
+  ready(): void {
+    let status = this.http.status(this.ticket);
+    let mime = this.http.contentType(this.ticket);
+    this.ticket = 0;
+    if (status == 200) {
+      if (mime == "application/json") { this.send(); }
+    }
+    if (this.ticket == 0) {
+      this.pending = "";
+      this.message = "送信準備に失敗しました。要求は送信していません";
+    }
+  }
+
+  send(): void {
+    this.ticket = this.http.write(this.method, this.url, this.pending, this.loaded);
+    if (this.ticket > 0) {
+      this.preparing = false;
+      this.pending = "";
+      this.message = "送信中";
+    }
+  }
+
+  cancel(): void {
+    if (this.ticket > 0) {
+      this.http.cancel(this.ticket);
+      this.ticket = 0;
+      this.pending = "";
+      this.message = "通信を取り消しました。処理結果は未確認です";
+      if (this.preparing) { this.message = "送信準備を取り消しました"; }
+    }
+  }
+
+  loaded(): void {
+    this.read();
+    this.ticket = 0;
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "通信に失敗しました。処理結果は未確認です";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.message = prefix + " 応答形式が正しくありません";
+    let mime = this.http.contentType(this.ticket);
+    let raw = this.http.body(this.ticket);
+    if (mime != "application/json") { return 0; }
+    if (status == 422) {
+      let validation = Json.decodeStrict<ValidationDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
+      this.message = prefix + " 入力を確認してください";
+      return 0;
+    }
+    if (status >= 400) {
+      let failure = Json.decodeStrict<ErrorDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      this.message = prefix + " 処理に失敗しました " + failure.errorCode;
+      return 0;
+    }
+    if (status != 200) { return 0; }
+    let result = Json.decodeStrict<SingleArticleDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    let article = result.article;
+    if (article.slug != this.target) { return 0; }
+    if (article.favoritesCount < 0) { return 0; }
+    if (this.method == "POST") {
+      if (article.favorited == false) { return 0; }
+      if (article.favoritesCount == 0) { return 0; }
+    } else {
+      if (article.favorited) { return 0; }
+    }
+    this.resultSlug = article.slug;
+    this.resultTitle = article.title;
+    this.author = article.author.username;
+    this.count = article.favoritesCount;
+    this.state = "未登録";
+    if (article.favorited) { this.state = "登録済み"; }
+    this.confirmed = true;
+    this.message = prefix + " " + this.target + " の応答を確認しました";
+    return 1;
+  }
+}

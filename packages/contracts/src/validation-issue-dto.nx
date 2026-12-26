@@ -1,0 +1,4 @@
+struct ValidationIssueDto {
+  field: string;
+  code: string;
+}

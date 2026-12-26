@@ -1,0 +1,19 @@
+<section class="editor favorite">
+  <p>通信確認用です。登録・解除は保存されません。last には他の2人、first にはまだ誰も登録していません。</p>
+  <label>記事の識別子（slug）<input id="favoriteSlug" #slugInput [value]="slug" (input)="setSlug(slugInput.value)"></label>
+  @if (ticket > 0) {
+    <button type="button" (click)="cancel()">送信取消</button>
+  } @else {
+    <button type="button" class="submit" (click)="add()">お気に入りに登録</button>
+    <button type="button" (click)="remove()">お気に入りを解除</button>
+  }
+  <p role="status">{{ message }}</p>
+  @if (confirmed) {
+    <article>
+      <p>直近の確認結果</p>
+      <h2>{{ resultTitle }}</h2>
+      <p class="byline">{{ author }} · {{ resultSlug }}</p>
+      <p class="state">{{ state }} · お気に入り {{ count }} 件</p>
+    </article>
+  }
+</section>

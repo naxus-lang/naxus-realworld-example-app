@@ -1,0 +1,7 @@
+import { ValidationIssueDto } from "./validation-issue-dto.nx";
+
+struct ValidationDto {
+  errorCode: string;
+  message: string;
+  errors: List<ValidationIssueDto>;
+}

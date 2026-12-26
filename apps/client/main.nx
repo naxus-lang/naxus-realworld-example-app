@@ -1,16 +1,11 @@
-import { TagsDto } from "contracts/tags-dto";
-import { ErrorCode } from "error-code/error-code";
+import { BrowserApplication } from "@naxus/browser/browser-application";
+import { AppComponent } from "./app-component.nx";
 
 class App {
-  constructor(private codes: ErrorCode) {}
+  constructor(private ui: BrowserApplication) {}
 
   run() {
-    console.log(this.codes.validationError());
-    let result = new TagsDto { tags: new List<string> {} };
-    result.tags.add("Naxus");
-    result.tags.add("日本語");
-    console.log(result.tags.length());
-    console.log(result.tags[1]);
+    this.ui.mount<AppComponent>("app");
     return 0.0;
   }
 }

@@ -1,0 +1,4 @@
+struct CurrentUserDto {
+  id: string;
+  username: string;
+}

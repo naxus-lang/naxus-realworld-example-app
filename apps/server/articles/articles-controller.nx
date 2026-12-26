@@ -1,0 +1,72 @@
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { ValidationIssueDto } from "contracts/validation-issue-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ArticleSource } from "./article-source.nx";
+
+@Controller("/api")
+class ArticlesController {
+  constructor(private source: ArticleSource) {}
+
+  checkText(q: QueryValues, issues: List<ValidationIssueDto>, key: string, code: string): int {
+    let invalid = false;
+    if (1 < q.count(key)) { invalid = true; }
+    if (q.hasNul(key)) { invalid = true; }
+    if (invalid) { issues.add(new ValidationIssueDto { field: key, code: code }); }
+    return 0;
+  }
+
+  pageValue(q: QueryValues, issues: List<ValidationIssueDto>, key: string, fallback: int, min: int,
+            low: string, integer: string, high: string): int {
+    if (q.count(key) == 0) { return fallback; }
+    let kind = q.integerStatus(key);
+    if (1 < q.count(key)) { kind = "invalid"; }
+    let value = q.integer(key);
+    let below = false;
+    let above = false;
+    let fractional = false;
+    if (kind == "integer") {
+      if (value < min) { below = true; }
+      if (4294967295 < value) { above = true; }
+    }
+    if (kind == "invalid") { below = true; fractional = true; }
+    if (kind == "negativeFraction") { below = true; fractional = true; }
+    if (kind == "subunit") {
+      if (min == 1) { below = true; }
+      fractional = true;
+    }
+    if (kind == "fraction") { fractional = true; }
+    if (kind == "infinite") { fractional = true; }
+    if (kind == "underflow") { below = true; }
+    if (kind == "overflow") { above = true; }
+    if (below) { issues.add(new ValidationIssueDto { field: key, code: low }); }
+    if (above) { issues.add(new ValidationIssueDto { field: key, code: high }); }
+    if (fractional) { issues.add(new ValidationIssueDto { field: key, code: integer }); }
+    return value;
+  }
+
+  @Get("/articles")
+  list(req: HttpRequest) {
+    let q = Http.queryValues(req.query);
+    if (q.valid() == false) {
+      return new HttpResponse { status: 400.0, body: '{"errorCode":"VALIDATION_ERROR","message":"Invalid query"}', contentType: "application/json" };
+    }
+    let error = new ValidationDto {
+      errorCode: "VALIDATION_ERROR", message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    this.checkText(q, error.errors, "tag", "tag must be a string");
+    this.checkText(q, error.errors, "author", "author must be a string");
+    this.checkText(q, error.errors, "favorited", "favorited must be a string");
+    let offset = this.pageValue(q, error.errors, "offset", 0, 0,
+      "offset must not be less than 0", "offset must be an integer number", "offset must not be greater than 4294967295");
+    let limit = this.pageValue(q, error.errors, "limit", 20, 1,
+      "limit must not be less than 1", "limit must be an integer number", "limit must not be greater than 4294967295");
+    if (0 < error.errors.length()) {
+      return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+    }
+    let page = this.source.read(q.first("tag"), q.first("author"), q.first("favorited"), offset, limit);
+    return new HttpResponse { status: 200.0, body: Json.encode(page), contentType: "application/json" };
+  }
+}

@@ -11,8 +11,51 @@ MEMBERS = {
 }
 APPS = {"client": "js", "server": "native"}
 PUBLIC = {
+    "contracts/pending-registration-dto": "PendingRegistrationDto",
+    "contracts/register-request": "RegisterRequest",
+    "contracts/register-dto": "RegisterDto",
+    "contracts/refresh-dto": "RefreshDto",
+    "contracts/current-user-dto": "CurrentUserDto",
+    "contracts/logout-dto": "LogoutDto",
+    "contracts/session-dto": "SessionDto",
+    "contracts/anonymous-session-dto": "AnonymousSessionDto",
+    "contracts/session-user-dto": "SessionUserDto",
+    "contracts/update-article-dto": "UpdateArticleDto",
+    "contracts/update-article-request": "UpdateArticleRequest",
+    "contracts/create-article-dto": "CreateArticleDto",
+    "contracts/create-article-request": "CreateArticleRequest",
+    "contracts/single-article-dto": "SingleArticleDto",
+    "contracts/author-dto": "AuthorDto",
+    "contracts/article-dto": "ArticleDto",
+    "contracts/multiple-articles-dto": "MultipleArticlesDto",
+    "contracts/validation-issue-dto": "ValidationIssueDto",
+    "contracts/validation-dto": "ValidationDto",
+    "contracts/error-dto": "ErrorDto",
     "contracts/tags-dto": "TagsDto",
     "error-code/error-code": "ErrorCode",
+}
+
+SDK = {
+    "client": {
+        "@naxus/router/router": "Router",
+        "@naxus/router/route": "Route",
+        "@naxus/router/routes": "Routes",
+        "@naxus/browser/browser-application": "BrowserApplication",
+        "@naxus/browser/http-client": "HttpClient",
+    },
+    "server": {
+        "@naxus/app/application": "Application",
+        "@naxus/http/cookie-options": "CookieOptions",
+        "@naxus/http/controller": "Controller",
+        "@naxus/http/http-request": "HttpRequest",
+        "@naxus/http/post": "Post",
+        "@naxus/http/put": "Put",
+        "@naxus/http/delete": "Delete",
+        "@naxus/http/head": "Head",
+        "@naxus/http/get": "Get",
+        "@naxus/http/http-response": "HttpResponse",
+        "@naxus/http/http-server": "HttpServer",
+    },
 }
 
 # Skip comments and literals so examples in strings cannot become imports.
@@ -52,6 +95,8 @@ def check(root: Path):
         for path in base.rglob("*.nx"):
             for name, source in imports(path):
                 if source.startswith(("./", "../")) and (path.parent / source).resolve().is_relative_to(base):
+                    continue
+                if SDK.get(member, {}).get(source) == name:
                     continue
                 if member not in APPS or PUBLIC.get(source) != name:
                     raise ValueError(f"{path}: non-public import {name} from {source}")

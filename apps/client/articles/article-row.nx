@@ -1,0 +1,9 @@
+struct ArticleRow {
+  slug: string;
+  title: string;
+  summary: string;
+  author: string;
+  created: string;
+  favorites: int;
+  tags: string;
+}

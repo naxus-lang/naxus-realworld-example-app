@@ -1,0 +1,118 @@
+import { RegistrationName } from "./registration-name.nx";
+import { CookieOptions } from "@naxus/http/cookie-options";
+import { HttpRequest } from "@naxus/http/http-request";
+
+// Loopback protocol fixture. Values are public test data, never real credentials.
+class SessionCookies {
+  constructor(private names: RegistrationName) {}
+
+  newEmail(): string { return "new@example.invalid"; }
+
+  beginRegistration(): int {
+    Http.setCookie("pending-registration", "fixture-pending", this.pending());
+    return 0;
+  }
+
+  hasPending(): boolean { return Http.cookie("pending-registration") == "fixture-pending"; }
+
+  // The stateless fixture keeps the chosen name across the next request.
+  // The two public markers must never be accepted in place of real credentials.
+  finishRegistration(name: string): int {
+    Http.clearCookie("pending-registration", this.pending());
+    this.issueAccess(name);
+    Http.setCookie("refresh-token", "fixture-r-" + name, this.refresh());
+    return 0;
+  }
+
+  registered(value: string, prefix: string): string {
+    let size = value.length();
+    let start = prefix.length();
+    if (size < start + 3) { return ""; }
+    if (2048 < size) { return ""; }
+    if (value.substring(0, start) != prefix) { return ""; }
+    let name = value.substring(start, size);
+    if (this.names.validFormat(name)) { return name; }
+    return "";
+  }
+
+  accessName(): string {
+    let value = Http.cookie("access-token");
+    if (value == "fixture-writer") { return "local_writer"; }
+    return this.registered(value, "fixture-a-");
+  }
+
+  // check-session can identify the user without changing any auth cookie.
+  sessionName(): string {
+    let name = this.accessName();
+    if (name != "") { return name; }
+    return this.refreshName();
+  }
+
+  userId(name: string): string {
+    if (name == "local_writer") { return "fixture-writer-id"; }
+    return "fixture-new";
+  }
+
+  issueAccess(name: string): int {
+    let marker = "fixture-a-" + name;
+    if (name == "local_writer") { marker = "fixture-writer"; }
+    Http.setCookie("access-token", marker, this.access());
+    return 0;
+  }
+
+  // Only /me uses this guard. Invalid refresh does not clear cookies here.
+  guardedName(): string {
+    let name = this.accessName();
+    if (name != "") { return name; }
+    let renewed = this.refreshName();
+    if (renewed != "") { this.issueAccess(renewed); }
+    return renewed;
+  }
+
+  refreshName(): string {
+    let value = Http.cookie("refresh-token");
+    if (value == "fixture-refresh") { return "local_writer"; }
+    return this.registered(value, "fixture-r-");
+  }
+
+  options(path: string, seconds: int, hidden: boolean): CookieOptions {
+    return new CookieOptions {
+      path: path, domain: "", maxAge: seconds, httpOnly: hidden, secure: false
+    };
+  }
+
+  access(): CookieOptions { return this.options("/", 900, true); }
+  refresh(): CookieOptions { return this.options("/api/auth", 1209600, true); }
+  pending(): CookieOptions { return this.options("/", 3600, true); }
+
+  prepare(): int {
+    if (Http.cookie("csrf-session-id") == "") {
+      Http.setCookie("csrf-session-id", "fixture-session", this.options("/", 31536000, true));
+    }
+    Http.setCookie("XSRF-TOKEN", "fixture-xsrf", this.options("/", 0, false));
+    return 0;
+  }
+
+  verified(req: HttpRequest): boolean {
+    if (Http.cookie("csrf-session-id") != "fixture-session") { return false; }
+    if (Http.cookie("XSRF-TOKEN") != "fixture-xsrf") { return false; }
+    let token = req.headers.get("x-xsrf-token");
+    if (token == "fixture-xsrf") { return true; }
+    return false;
+  }
+
+  writer(): boolean { return this.accessName() != ""; }
+
+  issue(): int {
+    this.issueAccess("local_writer");
+    Http.setCookie("refresh-token", "fixture-refresh", this.refresh());
+    return 0;
+  }
+
+  clear(): int {
+    Http.clearCookie("access-token", this.access());
+    Http.clearCookie("refresh-token", this.refresh());
+    Http.clearCookie("pending-registration", this.pending());
+    return 0;
+  }
+}

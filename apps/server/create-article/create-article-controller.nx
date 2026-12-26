@@ -1,0 +1,63 @@
+import { Controller } from "@naxus/http/controller";
+import { Post } from "@naxus/http/post";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { CreateArticleRequest } from "contracts/create-article-request";
+import { SingleArticleDto } from "contracts/single-article-dto";
+import { ArticleDto } from "contracts/article-dto";
+import { AuthorDto } from "contracts/author-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ValidationIssueDto } from "contracts/validation-issue-dto";
+import { ErrorCode } from "error-code/error-code";
+import { ArticleWrite } from "../article-write.nx";
+
+@Controller("/api")
+class CreateArticleController {
+  constructor(private codes: ErrorCode, private write: ArticleWrite) {}
+
+  @Post("/articles")
+  create(req: HttpRequest) {
+    let status = this.write.check(req);
+    if (status != 0) { return this.write.reject(req, status); }
+    let input = Json.decodeInput<CreateArticleRequest>(req.body, "article.tagList");
+    let path = Json.peekDecodeError();
+    if (path == "$json") { return this.write.failure(400.0, "", "Invalid JSON"); }
+    if (path == "$duplicate") { return this.write.failure(400.0, "", "Duplicate field"); }
+    let error = new ValidationDto {
+      errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    if (path != "") {
+      let reason = "Expected an article object";
+      if (path == "article.title") { reason = this.codes.titleRequired(); }
+      if (path == "article.description") { reason = this.codes.descriptionRequired(); }
+      if (path == "article.body") { reason = this.codes.bodyRequired(); }
+      if (path == "article.tagList") { reason = "Expected a string array"; }
+      error.errors.add(new ValidationIssueDto { field: path, code: reason });
+      return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+    }
+    let draft = input.article;
+    if (draft.title == "") {
+      error.errors.add(new ValidationIssueDto { field: "article.title", code: this.codes.titleRequired() });
+    }
+    if (draft.description == "") {
+      error.errors.add(new ValidationIssueDto { field: "article.description", code: this.codes.descriptionRequired() });
+    }
+    if (draft.body == "") {
+      error.errors.add(new ValidationIssueDto { field: "article.body", code: this.codes.bodyRequired() });
+    }
+    if (0 < error.errors.length()) {
+      return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+    }
+    let article = new ArticleDto {
+      slug: "created-fixture", title: draft.title, description: draft.description, body: draft.body,
+      tagList: new List<string> {}, createdAt: "2024-01-07T00:00:00.000Z", updatedAt: "2024-01-07T00:00:00.000Z",
+      favorited: false, favoritesCount: 0,
+      author: new AuthorDto { username: "local_writer", bio: "日本語", image: null, following: false }
+    };
+    for (let i = 0; i < draft.tagList.length(); i = i + 1) {
+      article.tagList.add(draft.tagList[i]);
+    }
+    let result = new SingleArticleDto { article: article };
+    return new HttpResponse { status: 201.0, body: Json.encode(result), contentType: "application/json; charset=utf-8" };
+  }
+}

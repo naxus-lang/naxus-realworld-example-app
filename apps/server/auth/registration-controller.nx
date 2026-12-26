@@ -1,0 +1,95 @@
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { Post } from "@naxus/http/post";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { PendingRegistrationDto } from "contracts/pending-registration-dto";
+import { RegisterRequest } from "contracts/register-request";
+import { RegisterDto } from "contracts/register-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ValidationIssueDto } from "contracts/validation-issue-dto";
+import { ErrorCode } from "error-code/error-code";
+import { InputError } from "../input-error.nx";
+import { RegistrationName } from "./registration-name.nx";
+import { SessionCookies } from "./session-cookies.nx";
+
+@Controller("/api/auth")
+class RegistrationController {
+  constructor(private cookies: SessionCookies, private names: RegistrationName, private codes: ErrorCode) {}
+
+  @Get("/pending-registration")
+  pending(req: HttpRequest) {
+    this.cookies.prepare();
+    if (this.cookies.hasPending() == false) { return Http.empty(); }
+    let result = new PendingRegistrationDto { email: this.cookies.newEmail() };
+    return Http.json(result);
+  }
+
+  failure(status: double, code: string, message: string): HttpResponse {
+    let error = new InputError { errorCode: code, message: message };
+    return new HttpResponse { status: status, body: Json.encode(error), contentType: "application/json" };
+  }
+
+  @Post("/register")
+  register(req: HttpRequest) {
+    if (102400 < Http.byteLength(req.body)) { return this.failure(413.0, "", "Payload too large"); }
+    let raw = req.body;
+    if (raw == "") { raw = "{}"; }
+    if (req.body != "") {
+      if (Http.isJson(req) == false) { return this.failure(415.0, "", "Expected application/json"); }
+    }
+    let input = Json.decodeInput<RegisterRequest>(raw, "");
+    let path = Json.peekDecodeError();
+    if (path == "$json") { return this.failure(400.0, "", "Invalid JSON"); }
+    if (path == "$duplicate") { return this.failure(400.0, "", "Duplicate field"); }
+    if (this.cookies.verified(req) == false) {
+      return this.failure(403.0, this.codes.forbidden(), "Invalid CSRF token");
+    }
+    this.cookies.prepare();
+    let name = "";
+    if (path == "") { name = input.username; }
+    // Allow room for the fixture marker within the SDK cookie byte limit.
+    if (2038 < Http.byteLength(name)) { return this.failure(413.0, "", "Username too long"); }
+    let error = new ValidationDto {
+      errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    if (this.names.validFormat(name) == false) {
+      error.errors.add(new ValidationIssueDto { field: "username", code: this.codes.usernameInvalidFormat() });
+    }
+    if (name.length() < 3) {
+      error.errors.add(new ValidationIssueDto { field: "username", code: this.codes.usernameTooShort() });
+    }
+    if (name == "") {
+      error.errors.add(new ValidationIssueDto { field: "username", code: this.codes.usernameRequired() });
+    }
+    // The pinned IsNotEmpty and IsString checks both report this code for null or absence.
+    if (path == "username") {
+      error.errors.add(new ValidationIssueDto { field: "username", code: this.codes.usernameRequired() });
+    }
+    if (0 < error.errors.length()) {
+      return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+    }
+    if (Http.cookie("pending-registration") == "") {
+      return this.failure(400.0, "", "No pending registration found. Please start the login process again.");
+    }
+    if (this.cookies.hasPending() == false) {
+      return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized());
+    }
+    let current = this.cookies.sessionName();
+    let taken = name == "reader";
+    if (name == "writer") { taken = true; }
+    if (name == "local_writer") { taken = true; }
+    if (name == current) { taken = true; }
+    if (taken) {
+      return this.failure(409.0, this.codes.usernameAlreadyExists(), this.codes.usernameAlreadyExists());
+    }
+    if (current != "") {
+      if (current != "local_writer") {
+        return this.failure(409.0, this.codes.emailAlreadyExists(), this.codes.emailAlreadyExists());
+      }
+    }
+    this.cookies.finishRegistration(name);
+    let result = new RegisterDto { id: this.cookies.userId(name), username: name, email: this.cookies.newEmail() };
+    return new HttpResponse { status: 201.0, body: Json.encode(result), contentType: "application/json" };
+  }
+}

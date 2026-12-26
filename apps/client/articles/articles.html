@@ -1,0 +1,28 @@
+<section>
+  <div class="filters">
+    <label>タグ<input id="tag" #tagInput [value]="tag" (input)="setTag(tagInput.value)"></label>
+    <label>著者<input id="author" #authorInput [value]="author" (input)="setAuthor(authorInput.value)"></label>
+    <label>お気に入りにした人<input id="favorited" #favoritedInput [value]="favorited" (input)="setFavorited(favoritedInput.value)"></label>
+    <label>開始位置<input id="offset" #offsetInput placeholder="0" [value]="offset" (input)="setOffset(offsetInput.value)"></label>
+    <label>表示件数<input id="limit" #limitInput placeholder="20" [value]="limit" (input)="setLimit(limitInput.value)"></label>
+  </div>
+  <button type="button" (click)="search()">検索</button>
+  <button type="button" (click)="reset()">条件をクリア</button>
+  @if (ticket > 0) {
+    <button type="button" (click)="cancel()">検索取消</button>
+  }
+  <p role="status">{{ message }}</p>
+  @for (issue of issues; track issue.position) {
+    <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
+  }
+  <p id="total">全 {{ total }} 件</p>
+  <p id="applied">表示中の条件　{{ applied }}</p>
+  @for (row of rows; track row.slug) {
+    <article>
+      <h2>{{ row.title }}</h2>
+      <p class="byline">{{ row.author }} · {{ row.created }} · お気に入り {{ row.favorites }}</p>
+      <p class="summary">{{ row.summary }}</p>
+      <p class="tags">{{ row.tags }}</p>
+    </article>
+  }
+</section>

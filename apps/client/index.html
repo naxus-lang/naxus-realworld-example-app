@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>記事とタグ | RealWorld</title>
+<style>
+  :root { font: 16px/1.6 system-ui, sans-serif; color: #18372e; background: #f6f8f5 }
+  body { max-width: 46rem; margin: 8vh auto; padding: 1rem }
+  header, ul { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
+  h1 { font-size: 1.55rem; margin-right: auto }
+  section { background: white; border: 1px solid #dbe4de; border-radius: 1rem; padding: 1.4rem }
+  p { margin: 0; color: #486158; overflow-wrap: anywhere }
+  ul { list-style: none; padding: 0; margin: 1rem 0 1.8rem }
+  li { padding: .25rem .8rem; color: #164b38; background: #dff3e8; border-radius: 1.2rem; overflow-wrap: anywhere; white-space: pre-wrap }
+  li:empty::after { content: "（空文字）"; color: #58675f }
+  button { cursor: pointer; font: inherit; border-radius: .5rem; border: 1px solid #68897e; background: white; color: #164b38; padding: .35rem .9rem }
+  section > button:first-of-type { background: #186046; color: white }
+  button:hover { border-color: #164b38; box-shadow: 0 0 0 2px #b8dbcb }
+  .session { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; border-bottom: 1px solid #cddad3; padding-bottom: .9rem }
+  .session > div { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere }
+  .session a { padding: .4rem .9rem; background: #186046; color: white; border-radius: .5rem; text-decoration: none }
+  .session a:hover { background: #134632 }
+  .session-result, .session-state { font-size: .92rem }
+  .session-result:not(:empty) { margin-top: .35rem }
+  .session a.resume, .registration a { color: #164b38; background: transparent; text-decoration: underline }
+  .registration { max-width: 29rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere }
+  .registration h1 { margin: .55rem 0 }
+  .registration label, .registration small { display: block; margin: .75rem 0 .4rem }
+  .registration input { box-sizing: border-box; width: 100%; font: inherit; padding: .65rem; border: 1px solid #68897e; border-radius: .45rem }
+  .registration button { margin-top: .8rem }
+  .registration .action { background: #186046; color: white; border-color: #186046; margin-right: .45rem }
+  .registration .result:not(:empty) { color: #8a3818; margin: .7rem 0 }
+  .registration .email { color: #164b38; font-weight: 600 }
+  .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; margin-bottom: 1rem }
+  .editor textarea { min-height: 9rem; resize: vertical }
+  .editor label { display: block; margin: .8rem 0 }
+  .editor .submit { background: #186046; color: white; margin-top: 1rem }
+  .editor .draft-tags { margin-top: .5rem }
+  .favorite > button { margin: .25rem .4rem 0 0 }
+  .favorite article { padding-top: .8rem }
+  .favorite .state { font-weight: 600; color: #186046 }
+  .edit .changes { border-top: 1px solid #dbe4de; margin-top: 1rem; padding-top: .7rem; font-weight: 600 }
+  .edit > button { margin: .25rem .3rem 0 0; background: white; color: #164b38 }
+  .edit > .submit { background: #186046; color: white }
+  .edit > .remove { color: #923814; border-color: #b77d68 }
+  .editor .body { white-space: pre-wrap }
+  input, textarea { width: 100%; font: inherit; box-sizing: border-box; padding: .4rem; border: 1px solid #68897e; border-radius: .4rem }
+  [role=status], #total { margin-top: .9rem }
+  .issue { color: #923814 }
+  article { margin-top: 1rem; border-top: 1px solid #dbe4de; overflow-wrap: anywhere }
+  h2 { font-size: 1.25rem; margin: .8rem 0 .2rem }
+  .byline, #applied { font-size: .9rem }
+  .summary { color: #18372e; margin: .5rem 0 }
+  .tags { color: #186046; white-space: pre-wrap }
+</style>
+<main id="app"></main>
+<script type="module" src="/main.mjs"></script>
+</html>

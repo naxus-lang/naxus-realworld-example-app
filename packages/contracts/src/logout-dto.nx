@@ -1,0 +1,3 @@
+struct LogoutDto {
+  success: boolean;
+}

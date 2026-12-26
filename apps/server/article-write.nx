@@ -1,0 +1,81 @@
+import { SessionCookies } from "./auth/session-cookies.nx";
+import { SingleArticleDto } from "contracts/single-article-dto";
+import { ArticleDto } from "contracts/article-dto";
+import { AuthorDto } from "contracts/author-dto";
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { ErrorCode } from "error-code/error-code";
+import { InputError } from "./input-error.nx";
+
+// Request checks for the loopback fixtures only. No real session or credential.
+class ArticleWrite {
+  constructor(private codes: ErrorCode, private cookies: SessionCookies) {}
+
+  // Every request starts from the same fixture. The second key exercises
+  // encoded slashes, literal percent escapes and the distinction from query '+'.
+  owner(slug: string): boolean {
+    if (slug == "created-fixture") { return true; }
+    if (slug == "日本語 +/a%2F?#") { return true; }
+    return false;
+  }
+
+  ownedResponse(slug: string, title: string, description: string, body: string, enabled: boolean): HttpResponse {
+    let count = 0;
+    if (enabled) { count = 1; }
+    let article = new ArticleDto {
+      slug: slug, title: title, description: description, body: body,
+      tagList: new List<string> {}, createdAt: "2024-01-07T00:00:00.000Z", updatedAt: "2024-01-08T00:00:00.000Z",
+      favorited: enabled, favoritesCount: count,
+      author: new AuthorDto { username: "local_writer", bio: "日本語", image: null, following: false }
+    };
+    article.tagList.add("a");
+    article.tagList.add("b");
+    article.tagList.add("a");
+    let result = new SingleArticleDto { article: article };
+    return new HttpResponse { status: 200.0, body: Json.encode(result), contentType: "application/json; charset=utf-8" };
+  }
+
+  failure(status: double, code: string, message: string): HttpResponse {
+    let error = new InputError { errorCode: code, message: message };
+    return new HttpResponse { status: status, body: Json.encode(error), contentType: "application/json" };
+  }
+
+  check(req: HttpRequest): int {
+    if (102400 < Http.byteLength(req.body)) { return 413; }
+    if (req.method == "DELETE") {
+      if (req.body != "") { return 400; }
+    }
+    if (req.method != "DELETE") {
+      if (req.body == "") { return 400; }
+      if (Http.isJson(req) == false) { return 415; }
+    }
+    return this.session(req);
+  }
+
+  // The favorite endpoints accept no body or any JSON object/array.
+  // Membership is selected by the session and slug alone.
+  checkFavorite(req: HttpRequest): int {
+    if (102400 < Http.byteLength(req.body)) { return 413; }
+    if (req.body != "") {
+      if (Http.isJson(req) == false) { return 415; }
+      if (Json.isObjectOrArray(req.body) == false) { return 400; }
+    }
+    return this.session(req);
+  }
+
+  session(req: HttpRequest): int {
+    if (this.cookies.verified(req) == false) { return 403; }
+    this.cookies.prepare();
+    if (this.cookies.writer() == false) { return 401; }
+    return 0;
+  }
+
+  reject(req: HttpRequest, status: int): HttpResponse {
+    if (status == 401) { return this.failure(401.0, this.codes.unauthorized(), "UNAUTHORIZED"); }
+    if (status == 403) { return this.failure(403.0, this.codes.forbidden(), "Invalid CSRF token"); }
+    if (status == 413) { return this.failure(413.0, "", "Payload too large"); }
+    if (status == 415) { return this.failure(415.0, "", "Expected application/json"); }
+    if (req.method == "DELETE") { return this.failure(400.0, "", "Unexpected body"); }
+    return this.failure(400.0, "", "Missing body");
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "create": {
+    "status": 201,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Transport",
+        "description": "概要",
+        "body": "本文\n\"quote\"",
+        "tagList": [
+          "a",
+          "b",
+          "a"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "no-tags": {
+    "status": 201,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "No tags",
+        "description": "d",
+        "body": "b",
+        "tagList": [],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "null-tags": {
+    "status": 201,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "Null tags",
+        "description": "d",
+        "body": "b",
+        "tagList": [],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "local_writer",
+          "bio": "日本語",
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "missing-fields": {
+    "status": 422,
+    "response": {
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Validation Failed",
+      "errors": []
+    }
+  },
+  "null-root": {
+    "status": 422,
+    "response": {
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Validation Failed",
+      "errors": [
+        {
+          "field": "article",
+          "code": "nested property article must be either object or array"
+        }
+      ]
+    }
+  },
+  "wrong-tag": {
+    "status": 422,
+    "response": {
+      "errorCode": "VALIDATION_ERROR",
+      "message": "Validation Failed",
+      "errors": []
+    }
+  },
+  "broken": {
+    "status": 400,
+    "response": {
+      "errorCode": "",
+      "message": "Unexpected end of JSON input"
+    }
+  },
+  "anonymous": {
+    "status": 401,
+    "response": {
+      "errorCode": "UNAUTHORIZED",
+      "message": "UNAUTHORIZED"
+    }
+  },
+  "forbidden": {
+    "status": 403,
+    "response": {
+      "errorCode": "FORBIDDEN",
+      "message": "FORBIDDEN"
+    }
+  },
+  "no-xsrf": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "unwrapped": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "plain": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "no-content-type": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "large": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "empty": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+import { Routes } from "@naxus/router/routes";
+import { HomeRoute } from "./home-route.nx";
+import { HomeComponent } from "./home-component.nx";
+import { RegisterRoute } from "./auth/register-route.nx";
+import { RegisterComponent } from "./auth/register-component.nx";
+
+@Routes({
+  HomeRoute: HomeComponent,
+  RegisterRoute: RegisterComponent,
+  notFound: HomeComponent
+})
+class AppRoutes {}

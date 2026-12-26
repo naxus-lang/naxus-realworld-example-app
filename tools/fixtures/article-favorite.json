@@ -1,0 +1,137 @@
+{
+  "POST-anonymous": {
+    "status": 401,
+    "response": {
+      "errorCode": "UNAUTHORIZED",
+      "message": "UNAUTHORIZED"
+    }
+  },
+  "POST-missing": {
+    "status": 404,
+    "response": {
+      "errorCode": "ARTICLE_NOT_FOUND",
+      "message": "ARTICLE_NOT_FOUND"
+    }
+  },
+  "POST-xsrf": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "POST-bad": {
+    "status": 400,
+    "response": {
+      "errorCode": "",
+      "message": "Unexpected end of JSON input"
+    }
+  },
+  "POST-large": {
+    "status": 500,
+    "response": {
+      "errorCode": "INTERNAL_SERVER_ERROR",
+      "message": "An unexpected error occurred"
+    }
+  },
+  "POST-first": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "First",
+        "description": "desc",
+        "body": "body",
+        "tagList": [],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": true,
+        "favoritesCount": 1,
+        "author": {
+          "username": "reader",
+          "bio": null,
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "POST-last": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "𠮷",
+        "description": "本文の概要",
+        "body": "日本語\n\"quote\"",
+        "tagList": [
+          "a+b",
+          "a+b",
+          "",
+          "..",
+          "日本語"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": true,
+        "favoritesCount": 3,
+        "author": {
+          "username": "writer",
+          "bio": "",
+          "image": "avatar",
+          "following": false
+        }
+      }
+    }
+  },
+  "DELETE-first": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "First",
+        "description": "desc",
+        "body": "body",
+        "tagList": [],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 0,
+        "author": {
+          "username": "reader",
+          "bio": null,
+          "image": null,
+          "following": false
+        }
+      }
+    }
+  },
+  "DELETE-last": {
+    "status": 200,
+    "response": {
+      "article": {
+        "slug": ":slug",
+        "title": "𠮷",
+        "description": "本文の概要",
+        "body": "日本語\n\"quote\"",
+        "tagList": [
+          "a+b",
+          "a+b",
+          "",
+          "..",
+          "日本語"
+        ],
+        "createdAt": ":date",
+        "updatedAt": ":date",
+        "favorited": false,
+        "favoritesCount": 2,
+        "author": {
+          "username": "writer",
+          "bio": "",
+          "image": "avatar",
+          "following": false
+        }
+      }
+    }
+  }
+}

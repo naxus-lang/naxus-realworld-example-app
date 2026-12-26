@@ -1,0 +1,97 @@
+import { ArticleBody } from "./article-body.nx";
+import { AuthorDto } from "contracts/author-dto";
+import { ArticleDto } from "contracts/article-dto";
+import { MultipleArticlesDto } from "contracts/multiple-articles-dto";
+
+// Anonymous fixture matching the PostgreSQL seed in createdAt DESC order.
+// Favorite membership is independent of the current viewer's flags.
+class ArticleSource {
+  records(): List<ArticleDto> {
+    let records = new List<ArticleDto> {};
+    let nullable = new ArticleDto {
+      slug: "nullable", title: "Nullable", description: null, body: "body",
+      tagList: new List<string> {}, createdAt: "2024-01-06T00:00:00.000Z", updatedAt: "2024-01-06T00:00:00.000Z",
+      favorited: false, favoritesCount: 0,
+      author: new AuthorDto { username: "reader", bio: null, image: null, following: false }
+    };
+    records.add(nullable);
+    // The source language has raw string literals. Decode the line break once.
+    let content = Json.decode<ArticleBody>('{"body":"日本語\n\"quote\""}');
+    let last = new ArticleDto {
+      slug: "last", title: "𠮷", description: "本文の概要", body: content.body,
+      tagList: new List<string> {}, createdAt: "2024-01-04T00:00:00.000Z", updatedAt: "2024-01-05T00:00:00.000Z",
+      favorited: false, favoritesCount: 2,
+      author: new AuthorDto { username: "writer", bio: "", image: "avatar", following: false }
+    };
+    last.tagList.add("a+b");
+    last.tagList.add("a+b");
+    last.tagList.add("");
+    last.tagList.add("..");
+    last.tagList.add("日本語");
+    records.add(last);
+    let third = new ArticleDto {
+      slug: "third", title: "Third", description: "desc", body: "body",
+      tagList: new List<string> {}, createdAt: "2024-01-03T00:00:00.000Z", updatedAt: "2024-01-03T00:00:00.000Z",
+      favorited: false, favoritesCount: 1,
+      author: new AuthorDto { username: "writer", bio: "", image: "avatar", following: false }
+    };
+    third.tagList.add("a+b");
+    third.tagList.add("x&y=z#?");
+    third.tagList.add("日本語");
+    records.add(third);
+    let second = new ArticleDto {
+      slug: "second", title: "Second", description: "", body: "body",
+      tagList: new List<string> {}, createdAt: "2024-01-02T00:00:00.000Z", updatedAt: "2024-01-03T00:00:00.000Z",
+      favorited: false, favoritesCount: 1,
+      author: new AuthorDto { username: "日本語", bio: "自己紹介", image: null, following: false }
+    };
+    second.tagList.add("a b");
+    second.tagList.add("日本語");
+    records.add(second);
+    let first = new ArticleDto {
+      slug: "first", title: "First", description: "desc", body: "body",
+      tagList: new List<string> {}, createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z",
+      favorited: false, favoritesCount: 0,
+      author: new AuthorDto { username: "reader", bio: null, image: null, following: false }
+    };
+    records.add(first);
+    return records;
+  }
+
+  matches(article: ArticleDto, tag: string, author: string, favorited: string): boolean {
+    if (author != "") {
+      if (article.author.username != author) { return false; }
+    }
+    if (tag != "") {
+      let found = false;
+      for (let i = 0; i < article.tagList.length(); i = i + 1) {
+        if (article.tagList[i] == tag) { found = true; }
+      }
+      if (found == false) { return false; }
+    }
+    if (favorited == "") { return true; }
+    if (favorited == "reader") {
+      if (article.slug == "third") { return true; }
+      return article.slug == "last";
+    }
+    if (favorited == "日本語") {
+      if (article.slug == "second") { return true; }
+      return article.slug == "last";
+    }
+    return false;
+  }
+
+  read(tag: string, author: string, favorited: string, offset: int, limit: int): MultipleArticlesDto {
+    let records = this.records();
+    let matches = new List<ArticleDto> {};
+    for (let i = 0; i < records.length(); i = i + 1) {
+      if (this.matches(records[i], tag, author, favorited)) { matches.add(records[i]); }
+    }
+    let page = new MultipleArticlesDto { articles: new List<ArticleDto> {}, articlesCount: matches.length() };
+    for (let j = offset; j < matches.length(); j = j + 1) {
+      if (page.articles.length() == limit) { return page; }
+      page.articles.add(matches[j]);
+    }
+    return page;
+  }
+}

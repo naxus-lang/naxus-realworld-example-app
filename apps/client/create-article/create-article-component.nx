@@ -1,0 +1,151 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { CreateArticleDto } from "contracts/create-article-dto";
+import { CreateArticleRequest } from "contracts/create-article-request";
+import { SingleArticleDto } from "contracts/single-article-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ErrorDto } from "contracts/error-dto";
+import { IssueRow } from "../articles/issue-row.nx";
+
+@Component({ selector: "app-create-article", templateUrl: "./create-article.html" })
+class CreateArticleComponent {
+  ticket: int = 0;
+  pending: string = "";
+  message: string = "";
+  title: string = "";
+  description: string = "";
+  body: string = "";
+  tag: string = "";
+  tags: List<string> = new List<string> {};
+  tagSummary: string = "";
+  issues: List<IssueRow> = new List<IssueRow> {};
+  created: boolean = false;
+  resultTitle: string = "";
+  resultDescription: string = "";
+  resultBody: string = "";
+  resultAuthor: string = "";
+  resultTags: string = "";
+
+  constructor(private http: HttpClient) {}
+
+  setTitle(value: string): void { this.title = value; }
+  setDescription(value: string): void { this.description = value; }
+  setBody(value: string): void { this.body = value; }
+  setTag(value: string): void { this.tag = value; }
+
+  addTag(): void {
+    if (this.tag != "") {
+      this.tags.add(this.tag);
+      if (this.tagSummary != "") { this.tagSummary = this.tagSummary + " · "; }
+      this.tagSummary = this.tagSummary + this.tag;
+      this.tag = "";
+    }
+  }
+
+  clearTags(): void {
+    let empty = new List<string> {};
+    this.tags = empty;
+    this.tagSummary = "";
+    this.tag = "";
+  }
+
+  submit(): void {
+    if (this.ticket == 0) {
+      let draft = new CreateArticleDto {
+        title: this.title, description: this.description, body: this.body, tagList: new List<string> {}
+      };
+      for (let i = 0; i < this.tags.length(); i = i + 1) { draft.tagList.add(this.tags[i]); }
+      if (this.tag != "") { draft.tagList.add(this.tag); }
+      this.pending = Json.encodeEnvelope<CreateArticleRequest>(draft);
+      let issues = new List<IssueRow> {};
+      this.issues = issues;
+      this.send();
+      if (this.ticket == 0) {
+        this.message = "送信準備中";
+        this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.ready);
+      }
+    }
+  }
+
+  ready(): void {
+    let status = this.http.status(this.ticket);
+    let mime = this.http.contentType(this.ticket);
+    this.ticket = 0;
+    if (status == 200) {
+      if (mime == "application/json") { this.send(); }
+    }
+    if (this.ticket == 0) {
+      this.pending = "";
+      this.message = "送信準備に失敗しました。記事は送信していません";
+    }
+  }
+
+  send(): void {
+    this.ticket = this.http.write("POST", "/api/articles", this.pending, this.loaded);
+    if (this.ticket > 0) {
+      this.pending = "";
+      this.message = "送信中";
+    }
+  }
+
+  cancel(): void {
+    if (this.ticket > 0) {
+      this.http.cancel(this.ticket);
+      this.ticket = 0;
+      this.message = "通信を取り消しました。作成結果は未確認です";
+      if (this.pending != "") { this.message = "送信準備を取り消しました"; }
+      this.pending = "";
+    }
+  }
+
+  loaded(): void {
+    this.read();
+    this.ticket = 0;
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "通信に失敗しました。作成結果は未確認です";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.message = prefix + " 応答形式が正しくありません";
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    if (status == 422) {
+      let validation = Json.decodeStrict<ValidationDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
+      let issues = new List<IssueRow> {};
+      for (let k = 0; k < validation.errors.length(); k = k + 1) {
+        issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: validation.errors[k].code });
+      }
+      this.issues = issues;
+      this.message = prefix + " 入力を確認してください";
+      return 0;
+    }
+    if (status != 201) {
+      if (status < 400) { return 0; }
+      let failure = Json.decodeStrict<ErrorDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      this.message = prefix + " 作成に失敗しました";
+      return 0;
+    }
+    let result = Json.decodeStrict<SingleArticleDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    let article = result.article;
+    if (article.favoritesCount < 0) { return 0; }
+    if (article.slug == "") { return 0; }
+    let summary = "";
+    for (let n = 0; n < article.tagList.length(); n = n + 1) {
+      if (n > 0) { summary = summary + " · "; }
+      summary = summary + article.tagList[n];
+    }
+    this.resultTitle = article.title;
+    this.resultDescription = article.description.text;
+    this.resultBody = article.body;
+    this.resultAuthor = article.author.username;
+    this.resultTags = summary;
+    this.created = true;
+    this.message = "HTTP 201 作成応答を確認しました";
+    return 1;
+  }
+}

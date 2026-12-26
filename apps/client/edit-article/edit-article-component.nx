@@ -1,0 +1,170 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { UpdateArticleRequest } from "contracts/update-article-request";
+import { SingleArticleDto } from "contracts/single-article-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ErrorDto } from "contracts/error-dto";
+import { IssueRow } from "../articles/issue-row.nx";
+import { EditFields } from "./edit-fields.nx";
+
+@Component({ selector: "app-edit-article", templateUrl: "./edit-article.html" })
+class EditArticleComponent {
+  slug: string = "created-fixture";
+  title: string = "";
+  description: string = "";
+  body: string = "";
+  titleMode: string = "omit";
+  descriptionMode: string = "omit";
+  bodyMode: string = "omit";
+  ticket: int = 0;
+  preparing: boolean = false;
+  method: string = "";
+  target: string = "";
+  url: string = "";
+  pending: string = "";
+  message: string = "";
+  issues: List<IssueRow> = new List<IssueRow> {};
+  updated: boolean = false;
+  resultSlug: string = "";
+  resultTitle: string = "";
+  resultDescription: string = "";
+  resultBody: string = "";
+
+  constructor(private http: HttpClient) {}
+
+  setSlug(value: string): void { this.slug = value; }
+  setTitle(value: string): void { this.title = value; this.titleMode = "value"; }
+  setDescription(value: string): void { this.description = value; this.descriptionMode = "value"; }
+  setBody(value: string): void { this.body = value; this.bodyMode = "value"; }
+  omitTitle(): void { this.title = ""; this.titleMode = "omit"; }
+  omitDescription(): void { this.description = ""; this.descriptionMode = "omit"; }
+  clearDescription(): void { this.description = ""; this.descriptionMode = "null"; }
+  emptyDescription(): void { this.setDescription(""); }
+  omitBody(): void { this.body = ""; this.bodyMode = "omit"; }
+  emptyBody(): void { this.setBody(""); }
+
+  update(): void {
+    let values = new EditFields { title: this.title, description: this.description, body: this.body };
+    let modes = new EditFields { title: this.titleMode, description: this.descriptionMode, body: this.bodyMode };
+    let patch = Json.encodePatch<UpdateArticleRequest>(values, modes);
+    if (patch != "") { this.start("PUT", patch); }
+  }
+
+  remove(): void { this.start("DELETE", ""); }
+
+  start(method: string, payload: string): void {
+    if (this.ticket == 0) {
+      let issues = new List<IssueRow> {};
+      this.issues = issues;
+      let part = this.http.segment(this.slug);
+      let valid = true;
+      if (part == "") { valid = false; }
+      if (part == ".") { valid = false; }
+      if (part == "..") { valid = false; }
+      if (part.contains("%00")) { valid = false; }
+      if (valid) {
+        this.target = this.slug;
+        this.url = "/api/articles/" + part;
+        this.method = method;
+        this.pending = payload;
+        this.send();
+        if (this.ticket == 0) {
+          this.message = "送信準備中";
+          this.preparing = true;
+          this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.ready);
+        }
+      } else {
+        this.message = "記事の識別子を確認してください";
+      }
+    }
+  }
+
+  ready(): void {
+    let status = this.http.status(this.ticket);
+    let mime = this.http.contentType(this.ticket);
+    this.ticket = 0;
+    if (status == 200) {
+      if (mime == "application/json") { this.send(); }
+    }
+    if (this.ticket == 0) {
+      this.pending = "";
+      this.message = "送信準備に失敗しました。要求は送信していません";
+    }
+  }
+
+  send(): void {
+    this.ticket = this.http.write(this.method, this.url, this.pending, this.loaded);
+    if (this.ticket > 0) {
+      this.preparing = false;
+      this.pending = "";
+      this.message = "送信中";
+    }
+  }
+
+  cancel(): void {
+    if (this.ticket > 0) {
+      this.http.cancel(this.ticket);
+      this.ticket = 0;
+      this.pending = "";
+      this.message = "通信を取り消しました。処理結果は未確認です";
+      if (this.preparing) { this.message = "送信準備を取り消しました"; }
+    }
+  }
+
+  loaded(): void {
+    this.read();
+    this.ticket = 0;
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "通信に失敗しました。処理結果は未確認です";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.message = prefix + " 応答形式が正しくありません";
+    let mime = this.http.contentType(this.ticket);
+    let raw = this.http.body(this.ticket);
+    if (this.method == "DELETE") {
+      if (status == 204) {
+        if (raw != "") { return 0; }
+        if (mime != "") { return 0; }
+        if (this.resultSlug == this.target) { this.updated = false; }
+        this.message = "HTTP 204 削除応答を確認しました " + this.target;
+        return 1;
+      }
+    }
+    if (mime != "application/json") { return 0; }
+    if (status == 422) {
+      let validation = Json.decodeStrict<ValidationDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
+      let issues = new List<IssueRow> {};
+      for (let k = 0; k < validation.errors.length(); k = k + 1) {
+        issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: validation.errors[k].code });
+      }
+      this.issues = issues;
+      this.message = prefix + " 入力を確認してください";
+      return 0;
+    }
+    if (status >= 400) {
+      let failure = Json.decodeStrict<ErrorDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      this.message = prefix + " 処理に失敗しました " + failure.errorCode;
+      return 0;
+    }
+    if (this.method != "PUT") { return 0; }
+    if (status != 200) { return 0; }
+    let result = Json.decodeStrict<SingleArticleDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    let article = result.article;
+    if (article.slug != this.target) { return 0; }
+    if (article.favoritesCount < 0) { return 0; }
+    this.resultSlug = article.slug;
+    this.resultTitle = article.title;
+    this.resultDescription = article.description.text;
+    if (article.description.isNull) { this.resultDescription = "（概要なし）"; }
+    this.resultBody = article.body;
+    this.updated = true;
+    this.message = "HTTP 200 更新応答を確認しました";
+    return 1;
+  }
+}

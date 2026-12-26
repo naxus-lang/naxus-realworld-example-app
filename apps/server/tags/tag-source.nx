@@ -1,0 +1,54 @@
+import { TagsDto } from "contracts/tags-dto";
+
+class TagSource {
+  // Fixed article tags until the PostgreSQL repository is connected.
+  read(): TagsDto {
+    let values = new List<string> {};
+    values.add("tag2");
+    values.add("tag1");
+    values.add("tag2");
+    values.add("tag3");
+    return this.sorted(values);
+  }
+
+  // For valid Unicode scalars, supplementary characters sort between
+  // U+D7FF and U+E000 in the source application's UTF-16 ordering.
+  order(point: int): int {
+    if (point < 57344) { return point; }
+    if (point < 65536) { return point + 1114112; }
+    return point;
+  }
+
+  before(a: string, b: string): boolean {
+    for (let i = 0; i < a.length(); i = i + 1) {
+      if (i == b.length()) { return false; }
+      let x = this.order(a.codePointAt(i));
+      let y = this.order(b.codePointAt(i));
+      if (x != y) { return x < y; }
+    }
+    return a.length() < b.length();
+  }
+
+  sorted(values: List<string>): TagsDto {
+    let result = new TagsDto { tags: new List<string> {} };
+    let previous = "";
+    for (let pass = 0; pass < values.length(); pass = pass + 1) {
+      let best = "";
+      let found = false;
+      for (let j = 0; j < values.length(); j = j + 1) {
+        let current = values[j];
+        let eligible = pass == 0;
+        if (this.before(previous, current)) { eligible = true; }
+        if (eligible) {
+          if (found == false) { best = current; }
+          if (this.before(current, best)) { best = current; }
+          found = true;
+        }
+      }
+      if (found == false) { return result; }
+      result.tags.add(best);
+      previous = best;
+    }
+    return result;
+  }
+}

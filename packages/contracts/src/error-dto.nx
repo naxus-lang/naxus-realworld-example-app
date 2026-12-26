@@ -1,0 +1,5 @@
+struct ErrorDto {
+  errorCode: string;
+  message: string;
+  params?: JsonParams;
+}

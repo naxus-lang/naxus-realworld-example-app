@@ -1,0 +1,6 @@
+import { SessionUserDto } from "./session-user-dto.nx";
+
+struct SessionDto {
+  authenticated: boolean;
+  user: SessionUserDto;
+}

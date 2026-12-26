@@ -1,0 +1,192 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { AnonymousSessionDto } from "contracts/anonymous-session-dto";
+import { SessionDto } from "contracts/session-dto";
+import { CurrentUserDto } from "contracts/current-user-dto";
+import { RefreshDto } from "contracts/refresh-dto";
+import { LogoutDto } from "contracts/logout-dto";
+import { ErrorDto } from "contracts/error-dto";
+
+@Component({ selector: "app-session", templateUrl: "./session.html" })
+class SessionComponent {
+  ticket: int = 0;
+  action: string = "";
+  label: string = "";
+  inspectedName: string = "";
+  confirmed: boolean = false;
+  signedIn: boolean = false;
+  username: string = "";
+  message: string = "";
+  outcome: string = "";
+
+  constructor(private http: HttpClient) {}
+
+  onInit(): void { this.reload(); }
+
+  forget(): void {
+    this.confirmed = false;
+    this.signedIn = false;
+    this.username = "";
+  }
+
+  reload(): void {
+    if (this.ticket == 0) {
+      this.forget();
+      this.action = "";
+      this.message = "ログイン状態を確認中";
+      this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.loaded);
+      if (this.ticket == 0) {
+        this.inspectedName = "";
+        this.message = "ログイン状態は未確認です";
+      }
+    }
+  }
+
+  loaded(): void {
+    this.read();
+    if (this.inspectedName != "") {
+      if (this.confirmed) {
+        if (this.inspectedName == this.username) {
+          this.outcome = "利用者照会とログイン状態の名前が一致しました";
+        } else {
+          this.outcome = "利用者照会と現在のログイン状態が一致しません";
+        }
+      }
+      this.inspectedName = "";
+    }
+    this.ticket = 0;
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.message = "ログイン状態を確認できませんでした";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.message = prefix + " ログイン状態は未確認です";
+    if (status != 200) { return 0; }
+    this.message = prefix + " 応答形式が正しくありません";
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    let guest = Json.decodeStrict<AnonymousSessionDto>(raw);
+    if (Json.peekDecodeOk()) {
+      if (guest.authenticated) { return 0; }
+      this.message = "未ログイン";
+      this.confirmed = true;
+      return 1;
+    }
+    let session = Json.decodeStrict<SessionDto>(raw);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (session.authenticated == false) { return 0; }
+    if (session.user.username == "") { return 0; }
+    this.username = session.user.username;
+    this.confirmed = true;
+    this.signedIn = true;
+    this.message = "ログイン中";
+    return 1;
+  }
+
+  logout(): void { this.start("logout", "ログアウト"); }
+  refresh(): void { this.start("refresh", "セッション更新"); }
+  me(): void { this.start("me", "利用者照会"); }
+
+  // Even the GET guard can issue a cookie. Only check-session is a passive read.
+  start(action: string, label: string): void {
+    if (this.ticket == 0) {
+      if (this.signedIn) {
+        this.forget();
+        this.action = action;
+        this.label = label;
+        this.message = label + "中";
+        this.outcome = "";
+        if (action == "me") {
+          this.ticket = this.http.request("GET", "/api/auth/me", "", this.finished);
+        } else {
+          this.ticket = this.http.write("POST", "/api/auth/" + action, "{}", this.finished);
+        }
+        if (this.ticket == 0) {
+          this.outcome = label + "要求を送信できませんでした";
+          this.reload();
+        }
+      }
+    }
+  }
+
+  finished(): void {
+    this.inspect();
+    this.ticket = 0;
+    this.reload();
+  }
+
+  inspect(): int {
+    let status = this.http.status(this.ticket);
+    this.outcome = "通信に失敗しました。" + this.label + "結果は未確認です";
+    if (status == 0) { return 0; }
+    let prefix = "HTTP " + this.http.decimal(status);
+    this.outcome = prefix + " 応答形式が正しくありません。" + this.label + "結果は未確認です";
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    if (status >= 400) {
+      let failure = Json.decodeStrict<ErrorDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (status == 401) {
+        if (this.action == "refresh") {
+          if (failure.errorCode != "") { return 0; }
+          if (failure.message == "No refresh token provided") {
+            this.outcome = prefix + " 更新用の Cookie がありません";
+          }
+          if (failure.message == "Invalid or expired refresh token") {
+            this.outcome = prefix + " 更新用の Cookie が無効です";
+          }
+          return 0;
+        }
+        if (this.action == "me") {
+          if (failure.errorCode != "UNAUTHORIZED") { return 0; }
+        }
+      }
+      this.outcome = prefix + " " + this.label + "に失敗しました " + failure.errorCode;
+      return 0;
+    }
+    if (status != 200) { return 0; }
+    if (this.action == "me") {
+      let user = Json.decodeStrict<CurrentUserDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (user.id == "") { return 0; }
+      if (user.username == "") { return 0; }
+      this.inspectedName = user.username;
+    } else {
+      if (this.action == "refresh") {
+        let renewal = Json.decodeStrict<RefreshDto>(raw);
+        if (Json.peekDecodeOk() == false) { return 0; }
+        if (renewal.success == false) { return 0; }
+      } else {
+        let result = Json.decodeStrict<LogoutDto>(raw);
+        if (Json.peekDecodeOk() == false) { return 0; }
+        if (result.success == false) { return 0; }
+      }
+    }
+    this.outcome = this.label + "応答を確認しました";
+    return 1;
+  }
+
+  // A second click from the old button must never cancel the new GET.
+  cancelAction(): void {
+    if (this.action != "") {
+      if (this.ticket > 0) {
+        this.http.cancel(this.ticket);
+        this.ticket = 0;
+        this.outcome = "通信を取り消しました。" + this.label + "結果は未確認です";
+        this.reload();
+      }
+    }
+  }
+
+  cancelRead(): void {
+    if (this.action == "") {
+      if (this.ticket > 0) {
+        this.http.cancel(this.ticket);
+        this.ticket = 0;
+        this.inspectedName = "";
+        this.message = "照会を取り消しました。ログイン状態は未確認です";
+      }
+    }
+  }
+}

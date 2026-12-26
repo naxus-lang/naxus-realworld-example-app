@@ -1,0 +1,152 @@
+{
+  "pending": {
+    "email": "new@example.invalid"
+  },
+  "anon": {
+    "authenticated": false
+  },
+  "no-cookie": {
+    "errorCode": "",
+    "message": "No pending registration found. Please start the login process again."
+  },
+  "invalid-cookie": {
+    "errorCode": "UNAUTHORIZED",
+    "message": "UNAUTHORIZED"
+  },
+  "absent": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      }
+    ]
+  },
+  "blank": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      }
+    ]
+  },
+  "short": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      }
+    ]
+  },
+  "bad": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      }
+    ]
+  },
+  "both": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      }
+    ]
+  },
+  "num": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      }
+    ]
+  },
+  "nul": {
+    "errorCode": "VALIDATION_ERROR",
+    "message": "Validation Failed",
+    "errors": [
+      {
+        "field": "username",
+        "code": "USERNAME_INVALID_FORMAT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_TOO_SHORT"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      },
+      {
+        "field": "username",
+        "code": "USERNAME_REQUIRED"
+      }
+    ]
+  },
+  "dup": {
+    "errorCode": "USERNAME_ALREADY_EXISTS",
+    "message": "USERNAME_ALREADY_EXISTS"
+  },
+  "taken-email": {
+    "errorCode": "EMAIL_ALREADY_EXISTS",
+    "message": "EMAIL_ALREADY_EXISTS"
+  },
+  "register": {
+    "id": ":id",
+    "username": "new_writer",
+    "email": "new@example.invalid"
+  },
+  "session": {
+    "authenticated": true,
+    "user": {
+      "username": "new_writer",
+      "email": "new@example.invalid",
+      "bio": "",
+      "image": ""
+    }
+  }
+}

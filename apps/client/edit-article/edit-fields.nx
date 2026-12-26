@@ -1,0 +1,5 @@
+struct EditFields {
+  title: string;
+  description: string;
+  body: string;
+}

@@ -1,0 +1,29 @@
+<section class="editor">
+  <p>通信確認用です。作成した記事は保存されません。</p>
+  <label>タイトル<input id="title" #titleInput [value]="title" (input)="setTitle(titleInput.value)"></label>
+  <label>概要<input id="description" #descriptionInput [value]="description" (input)="setDescription(descriptionInput.value)"></label>
+  <label>本文<textarea id="body" #bodyInput [value]="body" (input)="setBody(bodyInput.value)"></textarea></label>
+  <label>タグ<input id="newTag" #tagInput [value]="tag" (input)="setTag(tagInput.value)"></label>
+  <button type="button" (click)="addTag()">タグを追加</button>
+  <button type="button" (click)="clearTags()">タグをクリア</button>
+  <p class="draft-tags">{{ tagSummary }}</p>
+  @if (ticket > 0) {
+    <button type="button" (click)="cancel()">送信取消</button>
+  } @else {
+    <button type="button" class="submit" (click)="submit()">記事を送信</button>
+  }
+  <p role="status">{{ message }}</p>
+  @for (issue of issues; track issue.position) {
+    <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
+  }
+  @if (created) {
+    <article>
+      <p>直近の作成応答</p>
+      <h2>{{ resultTitle }}</h2>
+      <p class="byline">{{ resultAuthor }}</p>
+      <p class="summary">{{ resultDescription }}</p>
+      <p class="body">{{ resultBody }}</p>
+      <p class="tags">{{ resultTags }}</p>
+    </article>
+  }
+</section>

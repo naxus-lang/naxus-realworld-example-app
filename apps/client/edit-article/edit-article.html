@@ -1,0 +1,37 @@
+<section class="editor edit">
+  <p>通信確認用です。更新・削除は保存されません。入力した項目だけを更新します。</p>
+  <label>記事の識別子（slug）<input id="editSlug" #slugInput [value]="slug" (input)="setSlug(slugInput.value)"></label>
+  <label>タイトル<input id="editTitle" #titleInput [value]="title" (input)="setTitle(titleInput.value)"></label>
+  <button type="button" (click)="omitTitle()">タイトルを維持</button>
+  <label>概要<input id="editDescription" #descriptionInput [value]="description" (input)="setDescription(descriptionInput.value)"></label>
+  <button type="button" (click)="omitDescription()">概要を維持</button>
+  <button type="button" (click)="clearDescription()">概要を消去</button>
+  <button type="button" (click)="emptyDescription()">概要を空文字に</button>
+  <label>本文<textarea id="editBody" #bodyInput [value]="body" (input)="setBody(bodyInput.value)"></textarea></label>
+  <button type="button" (click)="omitBody()">本文を維持</button>
+  <button type="button" (click)="emptyBody()">本文を空文字に</button>
+  <p class="changes">送信内容</p>
+  @if (titleMode == "value") { <p>タイトルを変更</p> }
+  @if (descriptionMode == "value") { <p>概要を変更</p> }
+  @if (descriptionMode == "null") { <p>概要を消去（null）</p> }
+  @if (bodyMode == "value") { <p>本文を変更</p> }
+  @if (ticket > 0) {
+    <button type="button" (click)="cancel()">送信取消</button>
+  } @else {
+    <button type="button" class="submit" (click)="update()">記事を更新</button>
+    <button type="button" class="remove" (click)="remove()">記事を削除</button>
+  }
+  <p role="status">{{ message }}</p>
+  @for (issue of issues; track issue.position) {
+    <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
+  }
+  @if (updated) {
+    <article>
+      <p>直近の更新応答</p>
+      <p class="slug">{{ resultSlug }}</p>
+      <h2>{{ resultTitle }}</h2>
+      <p class="summary">{{ resultDescription }}</p>
+      <p class="body">{{ resultBody }}</p>
+    </article>
+  }
+</section>
