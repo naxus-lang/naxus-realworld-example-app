@@ -1,0 +1,163 @@
+"""Build each actual entry and isolate all destructive probes in disposable copies."""
+from hashlib import sha256
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+import boundaries
+from check_codes import method, wire_values
+
+ROOT = Path(__file__).resolve().parents[1]
+EXPECTED = ["VALIDATION_ERROR", "2", "日本語"]
+PROFILES = ("debug", "release")
+
+
+def cli(root, app, *args):
+    return subprocess.run(["naxus", "--package", app, *args], cwd=root, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+
+
+def success(result):
+    if result.returncode:
+        raise RuntimeError(result.stdout)
+
+
+def build(root, app, profile):
+    success(cli(root, app, "build", *(["--release"] if profile == "release" else [])))
+
+
+def run(root, app, profile, expected):
+    out = root / ".naxus/out" / app / profile
+    command = ["node", out / "main.mjs"] if app == "client" else [out / app]
+    actual = subprocess.check_output(command, cwd=root, text=True, timeout=10).splitlines()
+    if actual != expected:
+        raise ValueError((app, profile, actual, expected))
+
+
+def copy_workspace(root):
+    shutil.copyfile(ROOT / "naxus.workspace.toml", root / "naxus.workspace.toml")
+    for folder in boundaries.MEMBERS.values():
+        shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns(".naxus"))
+
+
+def fingerprints(root, app):
+    out = root / ".naxus/out" / app
+    return {f.relative_to(out): sha256(f.read_bytes()).digest()
+            for f in out.rglob("*") if f.is_file()}
+
+
+def isolation(root, app, other):
+    copy_workspace(root)
+    for profile in PROFILES:
+        build(root, other, profile)
+        build(root, app, profile)
+    before = fingerprints(root, other)
+    entry = root / boundaries.MEMBERS[app] / "main.nx"
+    values = wire_values()
+    calls = "".join(f"console.log(this.codes.{method(v)}());\n" for v in values)
+    entry.write_text(entry.read_text().replace("return 0.0;", calls + "return 0.0;"))
+    for profile in PROFILES:
+        build(root, app, profile)
+        run(root, app, profile, EXPECTED + values)
+        if not before or fingerprints(root, other) != before:
+            raise ValueError(f"{app} build changed {other}")
+        run(root, other, profile, EXPECTED)
+    print(app, "17 codes OK; edit preserved", other, "debug + release")
+
+
+def shared_edit(root):
+    copy_workspace(root)
+    codes = root / boundaries.MEMBERS["error-code"] / "src/error-code.nx"
+    original = codes.read_text()
+    for value in (EXPECTED[0], "TEMPORARY_CODE", EXPECTED[0]):
+        codes.write_text(original.replace(EXPECTED[0], value))
+        for app in boundaries.APPS:
+            for profile in PROFILES:
+                build(root, app, profile)
+                run(root, app, profile, [value, *EXPECTED[1:]])
+    print("Both consumers picked up the shared error-code edit and its reversal")
+
+
+def reject(root, app, reason, diagnostic=None):
+    try:
+        boundaries.check(root)
+    except ValueError as error:
+        if reason not in str(error):
+            raise
+    else:
+        raise ValueError(f"{app}: policy accepted {reason}")
+    result = cli(root, app, "check")
+    if diagnostic and (result.returncode == 0 or diagnostic not in result.stdout):
+        raise ValueError((app, diagnostic, result.stdout))
+    if result.returncode < 0:
+        raise RuntimeError(result)
+    print(app, reason, "rejected by policy; SDK:", diagnostic or
+          ("accepted" if result.returncode == 0 else result.stdout.strip()))
+
+
+def negative(root, app, other):
+    copy_workspace(root)
+    base = root / boundaries.MEMBERS[app]
+    manifest = base / "naxus.toml"
+    normal = manifest.read_text()
+    manifest.write_text(normal + f'\n[dev-dependencies]\n{other} = "workspace:{other}"\n')
+    reject(root, app, "dependency boundary")
+    for package in ("contracts", "error-code"):
+        manifest.write_text(normal.replace(f'{package} = "workspace:{package}"', ""))
+        reject(root, app, "dependency boundary", "NX2612")
+    manifest.write_text(normal + f'{other} = "workspace:{other}"\n')
+    reject(root, app, "dependency boundary")
+    manifest.write_text(normal)
+
+    entry = base / "main.nx"
+    source = entry.read_text()
+    for public in boundaries.PUBLIC:
+        package, file = public.split("/")
+        entry.write_text(source.replace(public, f"../../packages/{package}/src/{file}.nx"))
+        reject(root, app, "non-public import", "NX2612")
+        entry.write_text(source.replace(boundaries.PUBLIC[public], "Internal"))
+        reject(root, app, "non-public import", "unresolved")
+    entry.write_text(source)
+
+    for package in ("contracts", "error-code"):
+        shared = root / boundaries.MEMBERS[package] / "naxus.toml"
+        original = shared.read_text()
+        shared.write_text(original + f'\n[dependencies]\n{app} = "workspace:{app}"\n')
+        reject(root, app, f"{package}: dependency boundary", "workspace cycle")
+        # Break the cycle. The architecture still forbids this edge.
+        manifest.write_text(normal.replace(f'{package} = "workspace:{package}"', ""))
+        entry.write_text("class App { run() { return 0.0; } }\n")
+        reject(root, app, f"{package}: dependency boundary")
+        manifest.write_text(normal)
+        entry.write_text(source)
+        shared.write_text(original)
+        # A valid, otherwise usable class behind an unlisted path.
+        hidden = shared.parent / "src/internal.nx"
+        hidden.parent.mkdir(exist_ok=True)
+        hidden.write_text('class Internal { validationError(): string { return "hidden"; } }\n')
+        entry.write_text(source.replace("error-code/error-code", package + "/internal")
+                         .replace("ErrorCode", "Internal"))
+        reject(root, app, "non-public import")
+        entry.write_text(source)
+        hidden.unlink()
+
+
+def main():
+    boundaries.check(ROOT)
+    for app in boundaries.APPS:
+        success(cli(ROOT, app, "check"))
+        for profile in PROFILES:
+            build(ROOT, app, profile)
+            run(ROOT, app, profile, EXPECTED)
+            print(app, profile, "OK")
+    with TemporaryDirectory() as temp:
+        shared_edit(Path(temp).resolve())
+    for app, other in (("client", "server"), ("server", "client")):
+        for probe in (isolation, negative):
+            with TemporaryDirectory() as temp:
+                probe(Path(temp).resolve(), app, other)
+
+
+if __name__ == "__main__":
+    main()

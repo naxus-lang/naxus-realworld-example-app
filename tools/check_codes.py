@@ -13,10 +13,15 @@ def method(code):
     return first + "".join(part.title() for part in rest)
 
 
-def verify(tmp):
+def wire_values():
     values = re.findall(r"^- ([A-Z_]+)$", (ROOT / "docs/inventory.md").read_text(), re.M)
-    if len(set(values)) != 17:
+    if len(values) != 17 or len(set(values)) != 17:
         raise ValueError(values)
+    return values
+
+
+def verify(tmp):
+    values = wire_values()
     shutil.copytree(ROOT / "packages/error-code", tmp / "packages/error-code")
     (tmp / "naxus.workspace.toml").write_text(
         '[members]\nclient="apps/client"\nserver="apps/server"\nerror-code="packages/error-code"\n')

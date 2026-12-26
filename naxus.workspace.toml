@@ -1,0 +1,5 @@
+[members]
+client = "apps/client"
+server = "apps/server"
+contracts = "packages/contracts"
+error-code = "packages/error-code"
