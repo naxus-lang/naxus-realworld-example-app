@@ -1,0 +1,34 @@
+// The JS target supports scalar iteration. Match ECMAScript trim without
+// changing internal whitespace, including in multi-line comments.
+class TextInput {
+  space(c: int): boolean {
+    if (c >= 9) { if (c <= 13) { return true; } }
+    if (c == 32) { return true; }
+    if (c == 160) { return true; }
+    if (c == 5760) { return true; }
+    if (c >= 8192) { if (c <= 8202) { return true; } }
+    if (c == 8232) { return true; }
+    if (c == 8233) { return true; }
+    if (c == 8239) { return true; }
+    if (c == 8287) { return true; }
+    if (c == 12288) { return true; }
+    if (c == 65279) { return true; }
+    return false;
+  }
+
+  trimmed(value: string): string {
+    let size = value.length();
+    let start = 0;
+    for (; start < size; start = start + 1) {
+      if (this.space(value.codePointAt(start)) == false) { return this.tail(value, start, size); }
+    }
+    return "";
+  }
+
+  tail(value: string, start: int, size: int): string {
+    for (let end = size; end > start; end = end - 1) {
+      if (this.space(value.codePointAt(end - 1)) == false) { return value.substring(start, end); }
+    }
+    return "";
+  }
+}

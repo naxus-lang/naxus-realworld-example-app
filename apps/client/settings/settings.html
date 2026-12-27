@@ -1,0 +1,34 @@
+<p role="status">{{ message }}</p>
+@if (ready) {
+  <form class="preferences" [formGroup]="form" [storeForm]="SettingsState.draft" (submit)="save($event)">
+    <label>ユーザー名<input id="settings-name" formControlName="username" required minlength="3"></label>
+    @if (form.controls.username.invalid) { <small>ユーザー名は3文字以上です</small> }
+    <label>メールアドレス<input id="settings-email" formControlName="email" required></label>
+    @if (form.controls.email.invalid) { <small>メールアドレスは必須です</small> }
+    <label>自己紹介<textarea id="settings-bio" formControlName="bio"></textarea></label>
+    <label>自己紹介の保存方法
+      <select id="bio-mode" formControlName="bioMode">
+        <option value="">変更したときだけ保存</option>
+        <option value="null">消去する（null）</option>
+        <option value="empty">空文字を保存</option>
+      </select>
+    </label>
+    <label>画像 URL<input id="settings-image" formControlName="image"></label>
+    <label>画像の保存方法
+      <select id="image-mode" formControlName="imageMode">
+        <option value="">変更したときだけ保存</option>
+        <option value="null">消去する（null）</option>
+        <option value="empty">空文字を保存</option>
+      </select>
+    </label>
+    <button type="submit" class="action" id="save-settings" [disabled]="form.invalid">設定を保存</button>
+    <button type="button" id="use-current" (click)="useCurrent()">現在の設定に戻す</button>
+  </form>
+  <div class="current">
+    <h2>保存されている設定</h2>
+    <p>{{ name }} · {{ mail }}</p>
+    <p>自己紹介　@if (bioNull) { 未設定 } @else { 「{{ bio }}」 }</p>
+    <p>画像　@if (imageNull) { 未設定 } @else { 「{{ image }}」 }</p>
+  </div>
+}
+@if (ticket == 0) { <button type="button" id="read-settings" (click)="load()">設定を再取得</button> }

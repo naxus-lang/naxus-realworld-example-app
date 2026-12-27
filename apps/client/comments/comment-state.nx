@@ -1,0 +1,15 @@
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { CommentDraft } from "./comment-draft.nx";
+
+@State()
+class CommentState {
+  private text: string = "";
+
+  @Action(CommentDraft)
+  edit(value: CommentDraft): void { this.text = value.body; }
+
+  @Selector()
+  draft(): CommentDraft { return new CommentDraft { body: this.text }; }
+}

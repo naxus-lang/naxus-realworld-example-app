@@ -1,0 +1,49 @@
+import { UserRead } from './generated/user-read.nx';
+import { AccountRead } from './generated/account-read.nx';
+import { ArticleRead } from './generated/article-read.nx';
+import { CommentRead } from './generated/comment-read.nx';
+import { FollowRead } from './generated/follow-read.nx';
+import { FavoriteRead } from './generated/favorite-read.nx';
+import { RefreshTokenRead } from './generated/refresh-token-read.nx';
+import { UserWrites } from './generated/user-writes.nx';
+import { AccountWrites } from './generated/account-writes.nx';
+import { ArticleWrites } from './generated/article-writes.nx';
+import { CommentWrites } from './generated/comment-writes.nx';
+import { FollowWrites } from './generated/follow-writes.nx';
+import { FavoriteWrites } from './generated/favorite-writes.nx';
+import { RefreshTokenWrites } from './generated/refresh-token-writes.nx';
+
+class App {
+  constructor(private users: UserWrites, private accounts: AccountWrites, private articles: ArticleWrites,
+    private comments: CommentWrites, private follows: FollowWrites, private favorites: FavoriteWrites,
+    private tokens: RefreshTokenWrites) {}
+
+  run() {
+    let user = this.users.createInsert("u", "now", "name", "mail");
+    let account = this.accounts.createInsert("now", 1, "local", "s", user.email);
+    let article = this.articles.createInsert("slug", "title", "body", account.userId);
+    let comment = this.comments.createInsert("c", "now", "comment", 2, article.userId);
+    let follow = this.follows.createInsert(comment.userId, 3);
+    let favorite = this.favorites.createInsert(follow.followerId, comment.articleId);
+    let token = this.tokens.createInsert("test", favorite.userId, "later");
+    if (token.userId != 1) { return 1.0; }
+    let u = this.users.createUpdate();
+    let a = this.accounts.createUpdate();
+    let p = this.articles.createUpdate();
+    let c = this.comments.createUpdate();
+    let f = this.follows.createUpdate();
+    let v = this.favorites.createUpdate();
+    let t = this.tokens.createUpdate();
+    if (u.email__present) { return 1.0; }
+    if (a.provider__present) { return 1.0; }
+    if (p.tags__present) { return 1.0; }
+    if (c.body__present) { return 1.0; }
+    if (f.followerId__present) { return 1.0; }
+    if (v.userId__present) { return 1.0; }
+    if (t.expiresAt__present) { return 1.0; }
+    console.log(Fields.count<UserRead>(), Fields.count<AccountRead>(), Fields.count<ArticleRead>(),
+      Fields.count<CommentRead>(), Fields.count<FollowRead>(), Fields.count<FavoriteRead>(),
+      Fields.count<RefreshTokenRead>());
+    return 0.0;
+  }
+}

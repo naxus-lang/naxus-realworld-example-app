@@ -1,0 +1,15 @@
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { Recheck } from "./recheck.nx";
+
+@State()
+class CheckState {
+  private requests: int = 0;
+
+  @Action(Recheck)
+  ask(action: Recheck): void { this.requests = this.requests + 1; }
+
+  @Selector()
+  sequence(): int { return this.requests; }
+}

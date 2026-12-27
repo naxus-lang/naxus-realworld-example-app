@@ -1,0 +1,71 @@
+// Unquoted local parts and ASCII domain names. Count the local part in bytes.
+class Mailbox {
+  valid(value: string): boolean {
+    if (254 < Http.byteLength(value)) { return false; }
+    let separators = 0;
+    let index = 0;
+    let size = value.length();
+    for (let i = 0; i < size; i = i + 1) {
+      if (value.codePointAt(i) == 64) { index = i; separators = separators + 1; }
+    }
+    if (separators != 1) { return false; }
+    if (index == 0) { return false; }
+    let local = value.substring(0, index);
+    if (64 < Http.byteLength(local)) { return false; }
+    if (local.codePointAt(0) == 46) { return false; }
+
+    let delimiters = '"(),:;<>[\\]';
+    for (let j = 0; j < index; j = j + 1) {
+      let point = local.codePointAt(j);
+      if (point < 33) { return false; }
+      if (point == 127) { return false; }
+      if (point == 46) {
+        if (j + 1 == index) { return false; }
+        if (local.codePointAt(j + 1) == 46) { return false; }
+      }
+      for (let k = 0; k < delimiters.length(); k = k + 1) {
+        if (point == delimiters.codePointAt(k)) { return false; }
+      }
+    }
+    return this.domain(value.substring(index + 1, size));
+  }
+
+  letter(ch: int): boolean {
+    if (64 < ch) { if (ch < 91) { return true; } }
+    if (96 < ch) { if (ch < 123) { return true; } }
+    return false;
+  }
+
+  domain(host: string): boolean {
+    let start = 0;
+    let letters = true;
+    let size = host.length();
+    for (let i = 0; i < size; i = i + 1) {
+      let ch = host.codePointAt(i);
+      if (ch == 46) {
+        if (i == start) { return false; }
+        letters = true;
+        start = i + 1;
+      }
+      if (ch != 46) {
+        if (start + 62 < i) { return false; }
+        if (this.letter(ch) == false) {
+          letters = false;
+          if (ch == 45) {
+            if (i == start) { return false; }
+            if (i + 1 < size) {
+              if (host.codePointAt(i + 1) == 46) { return false; }
+            }
+          }
+          if (ch != 45) {
+            if (ch < 48) { return false; }
+            if (57 < ch) { return false; }
+          }
+        }
+      }
+    }
+    if (start == 0) { return false; }
+    if (size < start + 2) { return false; }
+    return letters;
+  }
+}

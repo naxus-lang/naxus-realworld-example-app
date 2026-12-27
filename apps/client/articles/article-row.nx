@@ -4,6 +4,7 @@ struct ArticleRow {
   summary: string;
   author: string;
   created: string;
+  selected: boolean;
   favorites: int;
   tags: string;
 }

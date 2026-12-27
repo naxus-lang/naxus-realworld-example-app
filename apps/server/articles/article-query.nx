@@ -1,0 +1,43 @@
+import { PgAsync } from "@naxus/orm/async/pg-async";
+import { PgData } from "@naxus/orm/pg-data";
+import { PgColumn } from "@naxus/orm/pg-column";
+import { PgCell } from "@naxus/orm/pg-cell";
+import { PgStatement } from "@naxus/orm/pg-statement";
+
+// One request owns both the parameters and the projection. No DB handle or
+// result escapes into the controller. Readers use a separate, checked role.
+object ArticleQuery {
+  private reserve: string;
+  private bind: string;
+  private change: string;
+  private save: string;
+
+  query(args: List<string>, projection: string): string {
+    let data = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {},
+      cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    let info = "service=realworld_reader application_name=rw_reader";
+    let schema = "realworld";
+    if (this.reserve != "") {
+      info = "service=realworld_writer application_name=rw_writer";
+      schema = "";
+      data.prepared(this.reserve, args);
+      if (this.bind != "") { data.prepared(this.bind, args); }
+      data.prepared(this.change, args);
+      if (this.save != "") { data.prepared(this.save, args); }
+    }
+    data.prepared(projection, args);
+    data.expect("result", 25, false);
+    let db = new PgAsync { info: info };
+    let outcome = db.run(data, schema, false, 4, 8, 2000, 4000);
+    if (outcome == "duplicate") {
+      if (data.constraint() == "User_username_key") { return "name"; }
+      if (data.constraint() == "User_email_key") { return "email"; }
+    }
+    if (outcome != "committed") { return "unknown"; }
+    if (data.rows() != 1) {
+      if (this.reserve != "") { return "unauthorized"; }
+      return "missing";
+    }
+    return data.cell(0, 0).text;
+  }
+}

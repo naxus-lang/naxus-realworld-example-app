@@ -15,10 +15,12 @@
     @if (signedIn == false) {
       @if (email != "") {
         <p class="email">{{ email }}</p>
-        <label for="username">ユーザー名</label>
-        <input #nameInput id="username" autocomplete="off" [value]="username" (input)="change(nameInput.value)">
-        <small>半角英数字とアンダースコアで3文字以上。試験用の名前を入力してください。</small>
-        <button type="button" class="action" (click)="submit()">登録する</button>
+        <form [formGroup]="form" (submit)="submit($event)">
+          <label for="username">ユーザー名</label>
+          <input id="username" autocomplete="off" formControlName="username" required minlength="3">
+          <small>半角英数字とアンダースコアで3文字以上。試験用の名前を入力してください。</small>
+          <button type="submit" class="action" [disabled]="form.invalid">登録する</button>
+        </form>
       }
       <button type="button" (click)="retry()">状態を再確認</button>
     }

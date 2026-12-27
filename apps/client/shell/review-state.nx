@@ -1,0 +1,41 @@
+import { InspectChange } from "../changes/inspect-change.nx";
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { Review } from "./review.nx";
+
+@State()
+class ReviewState {
+  private endpoint: string = "";
+  private done: boolean = false;
+  private target: string = "";
+  private revision: int = 0;
+
+  @Action(Review)
+  request(action: Review): void {
+    this.endpoint = "";
+    this.done = action.resolved;
+    this.target = action.slug;
+    this.revision = this.revision + 1;
+  }
+
+  @Action(InspectChange)
+  inspect(action: InspectChange): void {
+    this.endpoint = action.path;
+    this.done = false;
+    if (action.path == "") { this.done = true; }
+    this.revision = this.revision + 1;
+  }
+
+  @Selector()
+  path(): string { return this.endpoint; }
+
+  @Selector()
+  resolved(): boolean { return this.done; }
+
+  @Selector()
+  slug(): string { return this.target; }
+
+  @Selector()
+  sequence(): int { return this.revision; }
+}

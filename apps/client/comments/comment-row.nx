@@ -1,0 +1,6 @@
+struct CommentRow {
+  id: int;
+  author: string;
+  created: string;
+  text: string;
+}

@@ -8,3 +8,5 @@ __pycache__/
 *.key
 .terraform/
 *.tfstate*
+/migrations/drafts/*.sql
+/migrations/pulled.nx

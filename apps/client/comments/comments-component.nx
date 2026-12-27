@@ -1,0 +1,157 @@
+import { TextInput } from "../shell/text-input.nx";
+import { Store } from "@naxus/store/store";
+import { HttpClient } from "@naxus/browser/http-client";
+import { Router } from "@naxus/router/router";
+import { ProfileRoute } from "../pages/profile-route.nx";
+import { UsernameParams } from "../pages/username-params.nx";
+import { LoginRoute } from "../pages/login-route.nx";
+import { PathPart } from "../shell/path-part.nx";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { SessionState } from "../shell/session-state.nx";
+import { Change } from "../changes/change.nx";
+import { ChangeState } from "../changes/change-state.nx";
+import { ResultState } from "../changes/result-state.nx";
+import { CommentDraft } from "./comment-draft.nx";
+import { CommentState } from "./comment-state.nx";
+import { CommentRow } from "./comment-row.nx";
+import { ThreadData } from "./thread-data.nx";
+
+@Component({ selector: "app-comments", templateUrl: "./comments.html" })
+class CommentsComponent {
+  @Input({ required: true })
+  slug: string;
+  form: FormGroup<CommentDraft> = new FormGroup<CommentDraft>();
+  ticket: int = 0;
+  baseline: int = 0;
+  bound: boolean = false;
+  actor: string = "";
+  name: string = "";
+  message: string = "";
+  validation: string = "";
+  submitted: string = "";
+  envelope: string = "";
+  rows: List<CommentRow> = new List<CommentRow> {};
+
+  constructor(private inputs: TextInput, private activity: Store<ActivityState>, private http: HttpClient, private router: Router,
+    private paths: PathPart, private session: Store<SessionState>, private drafts: Store<CommentState>,
+    private commands: Store<ChangeState>, private results: Store<ResultState>) {}
+
+  onInit(): void {
+    this.baseline = this.results.snapshot(ResultState.sequence);
+    this.results.select(ResultState.sequence).subscribe(this, n => this.changed(n));
+    this.results.select(ResultState.actor).subscribe(this, id => this.viewer(id));
+    this.bound = true;
+    this.reload();
+  }
+
+  viewer(id: string): void {
+    if (this.actor != id) {
+      this.drafts.dispatch(new CommentDraft { body: "" });
+      this.submitted = "";
+      this.envelope = "";
+      this.validation = "";
+      let refresh = this.bound;
+      // A fresh client mount may still be waiting for its first identity.
+      // Keep its credentialed GET. Every later exchange still clears rows.
+      if (this.actor == "") {
+        if (this.session.snapshot(SessionState.generation) == 1) {
+          if (this.session.snapshot(SessionState.resumed) == false) { refresh = false; }
+        }
+      }
+      this.actor = id;
+      if (refresh) {
+        let empty = new List<CommentRow> {};
+        this.rows = empty;
+        this.reload();
+      }
+    }
+    this.name = this.session.snapshot(SessionState.name);
+  }
+
+  changed(n: int): void {
+    if (n > this.baseline) {
+      let op = this.results.snapshot(ResultState.operation);
+      if (op == "comment") {
+        let ok = this.results.snapshot(ResultState.confirmed);
+        if (ok) {
+          let draft = this.drafts.snapshot(CommentState.draft);
+          let receipt = this.results.snapshot(ResultState.receipt);
+          if (this.envelope == receipt) {
+            if (draft.body == this.submitted) { this.drafts.dispatch(new CommentDraft { body: "" }); }
+          }
+        }
+        this.reload();
+      }
+      if (op == "remove") { this.reload(); }
+    }
+  }
+
+  author(value: string): void {
+    if (this.paths.allowed(value)) {
+      this.router.navigate<ProfileRoute>(new UsernameParams { username: value });
+    } else { this.validation = "この名前は URL に使用できません"; }
+  }
+
+  post(value: CommentDraft): void {
+    this.validation = "";
+    let text = this.inputs.trimmed(value.body);
+    if (text == "") {
+      this.validation = "コメントを入力してください";
+      if (value.body == "") { this.validation = "コメントは必須です"; }
+    }
+    else {
+      this.submitted = text;
+      let payload = '{"comment":{"body":' + this.http.quote(text) + '}}';
+      this.envelope = payload;
+      this.commands.dispatch(new Change { operation: "comment", target: this.slug, number: 0, payload: payload });
+    }
+  }
+
+  remove(id: int): void {
+    this.commands.dispatch(new Change { operation: "remove", target: this.slug, number: id, payload: "" });
+  }
+
+  reload(): void {
+    this.http.cancel(this.ticket);
+    this.message = "コメントを読み込み中";
+    let path = "/api/articles/" + this.http.segment(this.slug) + "/comments";
+    this.track(this.http.request("GET", path, "", this.loaded));
+    if (this.ticket == 0) { this.message = "コメントの読み込みに失敗しました"; }
+  }
+
+  loaded(): void {
+    this.read();
+    this.track(0);
+  }
+
+  read(): int {
+    this.message = "コメントの読み込みに失敗しました";
+    if (this.http.status(this.ticket) != 200) { return 0; }
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let data = Json.decodeStrict<ThreadData>(this.http.body(this.ticket));
+    if (Json.peekDecodeOk() == false) { return 0; }
+    let rows = new List<CommentRow> {};
+    for (let i = 0; i < data.comments.length(); i = i + 1) {
+      let row = data.comments[i];
+      if (row.id < 1) { return 0; }
+      if (row.id > 2147483647) { return 0; }
+      for (let j = 0; j < i; j = j + 1) {
+        if (data.comments[j].id == row.id) { return 0; }
+      }
+      rows.add(new CommentRow { id: row.id, author: row.author.username, created: row.createdAt, text: row.body });
+    }
+    this.rows = rows;
+    this.message = this.http.decimal(rows.length()) + " 件のコメント";
+    return 1;
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+  onDestroy(): void {
+    this.track(0);
+    this.drafts.dispatch(new CommentDraft { body: "" });
+  }
+}

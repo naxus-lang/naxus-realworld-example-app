@@ -1,3 +1,21 @@
+import { ErrorText } from "../i18n/error-text.nx";
+import { Change } from "../changes/change.nx";
+import { ChangeState } from "../changes/change-state.nx";
+import { ResultState } from "../changes/result-state.nx";
+import { SessionState } from "../shell/session-state.nx";
+import { ListState } from "./list-state.nx";
+import { ListQuery } from "./list-query.nx";
+import { PageNumber } from "./page-number.nx";
+import { LoginRoute } from "../pages/login-route.nx";
+import { PathPart } from "../shell/path-part.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { ArticleRoute } from "../pages/article-route.nx";
+import { SlugParams } from "../pages/slug-params.nx";
+import { ProfileRoute } from "../pages/profile-route.nx";
+import { UsernameParams } from "../pages/username-params.nx";
+import { Router } from "@naxus/router/router";
 import { HttpClient } from "@naxus/browser/http-client";
 import { MultipleArticlesDto } from "contracts/multiple-articles-dto";
 import { ValidationDto } from "contracts/validation-dto";
@@ -19,34 +37,105 @@ class ArticlesComponent {
   favorited: string = "";
   offset: string = "";
   limit: string = "";
-  hasTag: boolean = false;
-  hasAuthor: boolean = false;
-  hasFavorited: boolean = false;
-  hasOffset: boolean = false;
-  hasLimit: boolean = false;
+  @Input()
+  person: string = "";
+  intent: string = "";
+  mode: string = "";
+  start: int = 0;
+  size: int = 20;
+  more: boolean = false;
+  pageReady: boolean = false;
+  endpoint: string = "";
 
-  constructor(private http: HttpClient) {}
+  baseline: int = 0;
+  member: boolean = false;
 
-  onInit(): void { this.search(); }
+  constructor(private errorText: ErrorText, private commands: Store<ChangeState>, private results: Store<ResultState>, private session: Store<SessionState>, private list: Store<ListState>, private paths: PathPart, private router: Router, private activity: Store<ActivityState>, private http: HttpClient) {}
 
-  setTag(value: string): void { this.tag = value; this.hasTag = true; }
-  setAuthor(value: string): void { this.author = value; this.hasAuthor = true; }
-  setFavorited(value: string): void { this.favorited = value; this.hasFavorited = true; }
-  setOffset(value: string): void { this.offset = value; this.hasOffset = true; }
-  setLimit(value: string): void { this.limit = value; this.hasLimit = true; }
+  onInit(): void {
+    this.baseline = this.results.snapshot(ResultState.sequence);
+    this.results.select(ResultState.sequence).subscribe(this, n => this.updated(n));
+    this.session.select(SessionState.generation).subscribe(this, n => this.changed(n));
+    this.list.select(ListState.sequence).subscribe(this, n => this.apply(n));
+  }
 
+  updated(n: int): void { if (n > this.baseline) { this.reload(); } }
+
+  changed(n: int): void {
+    let status = this.session.snapshot(SessionState.status);
+    // A passive check which still resolves to anonymous cannot change
+    // the projection. Keep any search the user already started.
+    let refresh = this.member;
+    this.member = false;
+    if (status == "member") { this.member = true; refresh = true; }
+    // Only a previously anonymous projection needs the first member read.
+    if (n <= 1) {
+      if (this.session.snapshot(SessionState.resumed) == false) { refresh = false; }
+    }
+    if (this.endpoint != "") {
+      if (refresh) {
+        if (n > 1) {
+          let empty = new List<ArticleRow> {};
+          this.rows = empty;
+          this.total = 0;
+        }
+        this.reload();
+      }
+    }
+  }
+
+  favorite(slug: string): void {
+    let op = "favorite";
+    for (let i = 0; i < this.rows.length(); i = i + 1) {
+      if (this.rows[i].slug == slug) { if (this.rows[i].selected) { op = "unfavorite"; } }
+    }
+    this.commands.dispatch(new Change { operation: op, target: slug, number: 0, payload: "" });
+  }
+
+  open(value: string): void {
+    if (this.paths.allowed(value)) {
+      this.router.navigate<ArticleRoute>(new SlugParams { slug: value });
+    } else { this.message = "この名前は URL に使用できません"; }
+  }
+  profile(value: string): void {
+    if (this.paths.allowed(value)) {
+      this.router.navigate<ProfileRoute>(new UsernameParams { username: value });
+    } else { this.message = "この名前は URL に使用できません"; }
+  }
+
+  submit(mode: string, offset: string, limit: string): void {
+    this.list.dispatch(new ListQuery { mode: mode, tag: this.tag, author: this.author,
+      favorited: this.favorited, offset: offset, limit: limit, push: true });
+  }
+
+  search(): void { this.submit("all", this.offset, this.limit); }
+  feed(): void { this.submit("feed", "", this.limit); }
+  posts(): void { this.submit("posts", "", this.limit); }
+  favorites(): void { this.submit("favorites", "", this.limit); }
   reset(): void {
-    this.tag = "";
-    this.author = "";
-    this.favorited = "";
-    this.offset = "";
-    this.limit = "";
-    this.hasTag = false;
-    this.hasAuthor = false;
-    this.hasFavorited = false;
-    this.hasOffset = false;
-    this.hasLimit = false;
-    this.search();
+    this.list.dispatch(new ListQuery { mode: "all", tag: "", author: "", favorited: "",
+      offset: "", limit: "", push: true });
+  }
+
+  move(offset: int): void {
+    let q = this.list.snapshot(ListState.current);
+    this.list.dispatch(new ListQuery { mode: q.mode, tag: q.tag, author: q.author, favorited: q.favorited,
+      offset: this.http.decimal(offset), limit: q.limit, push: true });
+  }
+
+  previous(): void {
+    if (this.start > this.size) { this.move(this.start - this.size); }
+    else { this.move(0); }
+  }
+  next(): void { this.move(this.start + this.size); }
+
+  number(value: string, fallback: int): int {
+    if (value == "") { return fallback; }
+    let n = Json.decodeStrict<PageNumber>('{"value":' + value + '}');
+    if (Json.peekDecodeOk() == false) { return -1; }
+    if (n.value > 4294967295) { return -1; }
+    if (this.http.decimal(n.value) != value) { return -1; }
+    return n.value;
   }
 
   append(query: string, name: string, value: string): string {
@@ -61,49 +150,91 @@ class ArticlesComponent {
     return prefix + label + "「" + value + "」";
   }
 
-  search(): void {
+  apply(n: int): void {
+    let q = this.list.snapshot(ListState.current);
+    this.tag = "";
+    this.author = "";
+    this.favorited = "";
+    this.mode = q.mode;
+    if (q.mode == "all") {
+      this.tag = q.tag;
+      this.author = q.author;
+      this.favorited = q.favorited;
+    }
+    if (q.mode == "posts") { this.author = this.person; }
+    if (q.mode == "favorites") { this.favorited = this.person; }
+    this.offset = q.offset;
+    this.limit = q.limit;
     let query = "";
     let summary = "";
-    if (this.hasTag) {
+    let base = "/api/articles";
+    if (this.mode == "feed") { base = base + "/feed"; summary = "フォロー中"; }
+    if (this.tag != "") {
       query = this.append(query, "tag", this.tag);
       summary = this.condition(summary, "タグ", this.tag);
     }
-    if (this.hasAuthor) {
+    if (this.author != "") {
       query = this.append(query, "author", this.author);
       summary = this.condition(summary, "著者", this.author);
     }
-    if (this.hasFavorited) {
+    if (this.favorited != "") {
       query = this.append(query, "favorited", this.favorited);
       summary = this.condition(summary, "お気に入りにした人", this.favorited);
     }
-    if (this.hasOffset) {
+    let url = query;
+    if (this.person != "") { url = this.append("", "tab", this.mode); }
+    if (this.mode == "feed") { url = "?type=feed"; }
+    if (this.offset != "") {
       query = this.append(query, "offset", this.offset);
-      summary = this.condition(summary, "開始位置", this.offset);
+      url = this.append(url, "offset", this.offset);
     }
-    if (this.hasLimit) {
+    if (this.limit != "") {
       query = this.append(query, "limit", this.limit);
-      summary = this.condition(summary, "表示件数", this.limit);
+      url = this.append(url, "limit", this.limit);
     }
-    this.http.cancel(this.ticket);
+    this.intent = "";
+    if (q.push) { this.intent = this.http.decimal(n) + "|" + url; }
+    this.start = this.number(this.offset, 0);
+    this.size = this.number(this.limit, 20);
+    this.endpoint = base + query;
     this.pending = summary;
-    if (query == "") { this.pending = "すべて"; }
+    if (summary == "") { this.pending = "すべて"; }
+    this.reload();
+  }
+
+  reload(): void {
+    this.http.cancel(this.ticket);
+    this.more = false;
+    this.pageReady = false;
     this.message = "読み込み中";
     let empty = new List<IssueRow> {};
     this.issues = empty;
-    this.ticket = this.http.request("GET", "/api/articles" + query, "", this.loaded);
+    if (this.start < 0) { this.invalidPage(); }
+    else {
+      if (this.size < 1) { this.invalidPage(); }
+      else {
+        this.track(this.http.request("GET", this.endpoint, "", this.loaded));
+        if (this.ticket == 0) { this.message = "要求を送信できませんでした"; }
+      }
+    }
+  }
+
+  invalidPage(): void {
+    this.track(0);
+    this.message = "開始位置は0以上、表示件数は1以上の半角整数で入力してください（上限4294967295）";
   }
 
   cancel(): void {
     if (this.ticket > 0) {
       this.http.cancel(this.ticket);
-      this.ticket = 0;
+      this.track(0);
       this.message = "検索を取り消しました";
     }
   }
 
   loaded(): void {
     this.read();
-    this.ticket = 0;
+    this.track(0);
   }
 
   validationError(prefix: string, raw: string): int {
@@ -112,7 +243,7 @@ class ArticlesComponent {
     if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
     let issues = new List<IssueRow> {};
     for (let k = 0; k < validation.errors.length(); k = k + 1) {
-      issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: validation.errors[k].code });
+      issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: this.errorText.describe(validation.errors[k].code) });
     }
     this.issues = issues;
     this.message = prefix + " 入力を確認してください";
@@ -121,6 +252,14 @@ class ArticlesComponent {
 
   failure(status: int, raw: string): int {
     let prefix = "HTTP " + this.http.decimal(status);
+    if (status == 401) {
+      let empty = new List<ArticleRow> {};
+      this.rows = empty;
+      this.total = 0;
+      this.applied = "未取得";
+      this.message = "フィードにはログインが必要です";
+      return 0;
+    }
     if (status == 422) { return this.validationError(prefix, raw); }
     let failure = Json.decodeStrict<ErrorDto>(raw);
     if (Json.peekDecodeOk() == false) { return 0; }
@@ -159,14 +298,23 @@ class ArticlesComponent {
       }
       items.add(new ArticleRow {
         slug: article.slug, title: article.title, summary: summary, author: article.author.username,
-        created: article.createdAt, favorites: article.favoritesCount, tags: tags
+        created: article.createdAt, selected: article.favorited, favorites: article.favoritesCount, tags: tags
       });
     }
     this.rows = items;
     this.total = page.articlesCount;
+    this.pageReady = true;
+    this.more = this.start + this.size < this.total;
     this.applied = this.pending;
     this.message = "このページに記事はありません";
     if (page.articles.length() > 0) { this.message = this.http.decimal(page.articles.length()) + " 件を表示"; }
     return 1;
   }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void { this.track(0); }
 }

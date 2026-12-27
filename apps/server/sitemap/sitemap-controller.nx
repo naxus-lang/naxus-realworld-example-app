@@ -1,0 +1,18 @@
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { HttpRequest } from "@naxus/http/http-request";
+import { ArticleStore } from "../articles/article-store.nx";
+import { ArticleWrite } from "../article-write.nx";
+
+@Controller("/api")
+class SitemapController {
+  constructor(private write: ArticleWrite, private store: ArticleStore) {}
+
+  @Get("/sitemap")
+  sitemap(req: HttpRequest) {
+    let sql = 'SELECT json_build_object($$articles$$,coalesce(json_agg(json_build_object($$slug$$,slug,' +
+      '$$updatedAt$$,to_char("updatedAt",$$YYYY-MM-DD"T"HH24:MI:SS.MS"Z"$$)) ORDER BY "createdAt" DESC,id DESC),' +
+      '$$[]$$::json))::text AS result FROM realworld."Article"';
+    return this.write.response(this.store.sitemap(sql), 200.0);
+  }
+}

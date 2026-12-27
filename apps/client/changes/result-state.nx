@@ -1,0 +1,40 @@
+import { ClearReceipt } from "./clear-receipt.nx";
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { Outcome } from "./outcome.nx";
+import { Viewer } from "./viewer.nx";
+
+@State()
+class ResultState {
+  private revision: int = 0;
+  private data: string = "";
+  private op: string = "";
+  private accepted: boolean = false;
+  private viewer: string = "";
+
+  @Action(Viewer)
+  identify(action: Viewer): void { this.viewer = action.id; }
+
+  @Action(Outcome)
+  receive(action: Outcome): void {
+    this.op = action.operation;
+    this.accepted = action.confirmed;
+    this.data = action.receipt;
+    this.revision = this.revision + 1;
+  }
+
+  @Action(ClearReceipt)
+  release(action: ClearReceipt): void { this.data = ""; }
+
+  @Selector()
+  receipt(): string { return this.data; }
+  @Selector()
+  sequence(): int { return this.revision; }
+  @Selector()
+  operation(): string { return this.op; }
+  @Selector()
+  confirmed(): boolean { return this.accepted; }
+  @Selector()
+  actor(): string { return this.viewer; }
+}

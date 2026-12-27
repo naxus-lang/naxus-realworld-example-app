@@ -1,51 +1,14 @@
-@if (choosing) {
-  <header>
-    <h1>お気に入り</h1>
-    <button type="button" (click)="closeFavorites()">一覧に戻る</button>
-  </header>
-  <app-favorite-article></app-favorite-article>
-} @else {
-  @if (editing) {
-    <header>
-      <h1>記事の更新・削除</h1>
-      <button type="button" (click)="closeEdit()">一覧に戻る</button>
-    </header>
-    <app-edit-article></app-edit-article>
+<app-change place="home"></app-change>
+<button hidden type="button" id="restore-list" (click)="restore()">履歴の条件を復元</button>
+<div class="heading">
+  <h1>記事一覧</h1>
+  @if (visible) {
+    <button type="button" (click)="hide()">タグを閉じる</button>
   } @else {
-    @if (writing) {
-      <header>
-        <h1>記事作成</h1>
-        <button type="button" (click)="closeEditor()">一覧に戻る</button>
-      </header>
-      <app-create-article></app-create-article>
-    } @else {
-      <app-session></app-session>
-      @if (articles) {
-        <header>
-          <h1>記事一覧</h1>
-          <button type="button" (click)="compose()">記事を書く</button>
-          <button type="button" (click)="edit()">更新・削除</button>
-          <button type="button" (click)="favorites()">お気に入り</button>
-          <button type="button" (click)="tags()">タグに戻る</button>
-        </header>
-        <app-articles></app-articles>
-      } @else {
-        <header>
-          <h1>タグ一覧</h1>
-          <button type="button" (click)="compose()">記事を書く</button>
-          <button type="button" (click)="edit()">更新・削除</button>
-          <button type="button" (click)="favorites()">お気に入り</button>
-          <button type="button" (click)="browse()">記事一覧</button>
-          @if (visible) {
-            <button type="button" (click)="hide()">閉じる</button>
-          } @else {
-            <button type="button" (click)="show()">開く</button>
-          }
-        </header>
-        @if (visible) {
-          <app-tags></app-tags>
-        }
-      }
-    }
+    <button type="button" (click)="show()">タグを開く</button>
   }
-}
+</div>
+<div class="feed">
+  <app-articles></app-articles>
+  @if (visible) { <aside><h2>タグ一覧</h2><app-tags></app-tags></aside> }
+</div>

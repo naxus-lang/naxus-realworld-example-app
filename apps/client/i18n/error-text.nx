@@ -1,0 +1,40 @@
+// Translate known codes only. Keep wire values out of untrusted display text.
+class ErrorText {
+  describe(code: string): string {
+    if (code == "UNEXPECTED_ERROR") { return "予期しないエラーが発生しました (UNEXPECTED_ERROR)"; }
+    if (code == "INTERNAL_SERVER_ERROR") { return "サーバー内部エラーが発生しました (INTERNAL_SERVER_ERROR)"; }
+    if (code == "UNAUTHORIZED") { return "認証が必要です (UNAUTHORIZED)"; }
+    if (code == "FORBIDDEN") { return "アクセス権限がありません (FORBIDDEN)"; }
+    if (code == "USER_NOT_FOUND") { return "ユーザーが見つかりません (USER_NOT_FOUND)"; }
+    if (code == "EMAIL_ALREADY_EXISTS") { return "このメールアドレスは既に使用されています (EMAIL_ALREADY_EXISTS)"; }
+    if (code == "USERNAME_ALREADY_EXISTS") { return "このユーザー名は既に使用されています (USERNAME_ALREADY_EXISTS)"; }
+    if (code == "ARTICLE_NOT_FOUND") { return "記事が見つかりません (ARTICLE_NOT_FOUND)"; }
+    if (code == "COMMENT_NOT_FOUND") { return "コメントが見つかりません (COMMENT_NOT_FOUND)"; }
+    if (code == "VALIDATION_ERROR") { return "入力内容に誤りがあります (VALIDATION_ERROR)"; }
+    if (code == "USERNAME_REQUIRED") { return "ユーザー名は必須です (USERNAME_REQUIRED)"; }
+    if (code == "USERNAME_TOO_SHORT") { return "ユーザー名が短すぎます (USERNAME_TOO_SHORT)"; }
+    if (code == "USERNAME_INVALID_FORMAT") { return "ユーザー名の形式が正しくありません (USERNAME_INVALID_FORMAT)"; }
+    if (code == "EMAIL_INVALID") { return "メールアドレスの形式が正しくありません (EMAIL_INVALID)"; }
+    if (code == "TITLE_REQUIRED") { return "タイトルは必須です (TITLE_REQUIRED)"; }
+    if (code == "DESCRIPTION_REQUIRED") { return "説明は必須です (DESCRIPTION_REQUIRED)"; }
+    if (code == "BODY_REQUIRED") { return "本文は必須です (BODY_REQUIRED)"; }
+    if (code == "COMMENT_BODY_REQUIRED") { return "コメント本文は必須です (COMMENT_BODY_REQUIRED)"; }
+    if (code == "ARTICLE_VERSION_CONFLICT") { return "別の編集が保存されています。最新版をご確認ください (ARTICLE_VERSION_CONFLICT)"; }
+    if (code == "IDEMPOTENCY_CONFLICT") { return "同じ操作キーで異なる内容は送れません (IDEMPOTENCY_CONFLICT)"; }
+    if (code == "RESULT_EXPIRED") { return "保存結果の期限が切れました。現状を確認してください (RESULT_EXPIRED)"; }
+    if (code == "tag must be a string") { return "タグは文字列で指定してください"; }
+    if (code == "author must be a string") { return "著者は文字列で指定してください"; }
+    if (code == "favorited must be a string") { return "お気に入りにした人は文字列で指定してください"; }
+    if (code == "Expected an article object") { return "記事の形式を確認してください"; }
+    if (code == "Expected a string array") { return "タグの一覧を確認してください"; }
+    if (code == "Expected a string") { return "文字列を入力してください"; }
+    if (code == "Invalid settings") { return "設定の入力内容を確認してください"; }
+    if (code == "offset must be an integer number") { return "開始位置は整数で指定してください"; }
+    if (code == "offset must not be greater than 4294967295") { return "開始位置の上限は4294967295です"; }
+    if (code == "offset must not be less than 0") { return "開始位置は0以上で指定してください"; }
+    if (code == "limit must be an integer number") { return "表示件数は整数で指定してください"; }
+    if (code == "limit must not be greater than 4294967295") { return "表示件数の上限は4294967295です"; }
+    if (code == "limit must not be less than 1") { return "表示件数は1以上で指定してください"; }
+    return "予期しないエラーが発生しました";
+  }
+}

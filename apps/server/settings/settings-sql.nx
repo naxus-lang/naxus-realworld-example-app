@@ -1,0 +1,27 @@
+class SettingsSql {
+  fields(): string {
+    return 'json_build_object($$user$$,json_build_object($$email$$,u.email,$$username$$,u.username,' +
+      '$$bio$$,u.bio,$$image$$,u.image))::text';
+  }
+
+  read(viewer: string): string {
+    return 'SELECT CASE WHEN u.id IS NULL THEN $$unauthorized$$ ELSE ' + this.fields() + ' END AS result ' +
+      'FROM (SELECT $2::text) base LEFT JOIN (' + viewer + ') viewer ON true LEFT JOIN realworld."User" u ON u.id=viewer.id';
+  }
+
+  change(fresh: string): string {
+    // An empty patch still reserves the key and saves a projection, but
+    // must not advance updatedAt or run a User update trigger.
+    let fields = 'v.id,v."publicId",v.email,v.username,v.bio,v.image';
+    return fresh + ',patch AS (SELECT *,j->$$username$$ IS NOT NULL OR j->$$email$$ IS NOT NULL ' +
+      'OR j->$$bio$$ IS NOT NULL OR j->$$image$$ IS NOT NULL AS supplied FROM fresh),' +
+      'updated AS (UPDATE realworld."User" v SET username=coalesce(x.j->>$$username$$,v.username),' +
+      'email=coalesce(x.j->>$$email$$,v.email),bio=CASE WHEN x.j->$$bio$$ IS NULL THEN v.bio ELSE x.j->>$$bio$$ END,' +
+      'image=CASE WHEN x.j->$$image$$ IS NULL THEN v.image ELSE x.j->>$$image$$ END,"updatedAt"=clock_timestamp() ' +
+      'FROM patch x WHERE v.id=x.id AND x.supplied RETURNING ' + fields + '),' +
+      'changed AS (SELECT * FROM updated UNION ALL SELECT ' + fields +
+      ' FROM realworld."User" v JOIN patch x ON x.id=v.id WHERE NOT x.supplied) ' +
+      'UPDATE realworld."IdempotencyRecord" r SET "resultKind"=$$user$$,target=u."publicId","httpStatus"=200,' +
+      '"responseVersion"=1,"responseBody"=' + this.fields() + ' FROM changed u CROSS JOIN fresh q';
+  }
+}

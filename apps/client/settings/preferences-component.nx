@@ -1,0 +1,156 @@
+import { Store } from "@naxus/store/store";
+import { HttpClient } from "@naxus/browser/http-client";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { Attempts } from "../articles/attempts.nx";
+import { CurrentUserDto } from "contracts/current-user-dto";
+import { Change } from "../changes/change.nx";
+import { ChangeState } from "../changes/change-state.nx";
+import { ResultState } from "../changes/result-state.nx";
+import { SettingsState } from "./settings-state.nx";
+import { SettingsForm } from "./settings-form.nx";
+import { SettingsRequest } from "./settings-request.nx";
+import { SettingsFields } from "./settings-fields.nx";
+import { UserResult } from "./user-result.nx";
+
+@Component({ selector: "app-settings", templateUrl: "./settings.html" })
+class PreferencesComponent {
+  @Input({ required: true })
+  actor: string;
+  form: FormGroup<SettingsForm> = new FormGroup<SettingsForm>();
+  baseline: int = 0;
+  ticket: int = 0;
+  ready: boolean = false;
+  message: string = "";
+  name: string = "";
+  mail: string = "";
+  bio: string = "";
+  image: string = "";
+  bioNull: boolean = false;
+  imageNull: boolean = false;
+  response: string = "";
+  sent: string = "";
+  replace: boolean = true;
+
+  constructor(private settings: Store<SettingsState>, private http: HttpClient, private attempts: Attempts,
+    private activity: Store<ActivityState>, private commands: Store<ChangeState>, private results: Store<ResultState>) {}
+
+  onInit(): void {
+    this.baseline = this.results.snapshot(ResultState.sequence);
+    this.results.select(ResultState.sequence).subscribe(this, n => this.changed(n));
+    this.load();
+  }
+
+  changed(n: int): void {
+    if (n > this.baseline) {
+      let op = this.results.snapshot(ResultState.operation);
+      if (op == "settings") {
+        this.replace = false;
+        let confirmed = this.results.snapshot(ResultState.confirmed);
+        if (confirmed) {
+          let current = this.settings.snapshot(SettingsState.draft);
+          let receipt = this.results.snapshot(ResultState.receipt);
+          if (this.patch(current) == receipt) { this.replace = true; }
+        }
+        this.load();
+      }
+    }
+  }
+
+  load(): void {
+    this.http.cancel(this.ticket);
+    this.message = "設定を確認中";
+    this.track(this.http.request("GET", "/api/user", "", this.loaded));
+    if (this.ticket == 0) { this.message = "設定を取得できませんでした"; }
+  }
+
+  loaded(): void {
+    this.message = "設定を取得できませんでした";
+    this.response = "";
+    if (this.http.status(this.ticket) == 200) {
+      if (this.http.contentType(this.ticket) == "application/json") {
+        this.response = this.http.body(this.ticket);
+      }
+    }
+    this.track(0);
+    if (this.response != "") {
+      this.track(this.http.request("GET", "/api/auth/me", "", this.verified));
+    }
+  }
+
+  verified(): void {
+    this.read();
+    this.track(0);
+    this.response = "";
+  }
+
+  read(): int {
+    if (this.attempts.viewer(this.ticket) != this.actor) { return 0; }
+    let user = Json.decodeStrict<CurrentUserDto>(this.http.body(this.ticket));
+    let data = Json.decodeStrict<UserResult>(this.response);
+    if (Json.peekDecodeOk() == false) { return 0; }
+    if (data.user.username != user.username) { return 0; }
+    if (data.user.email == "") { return 0; }
+    if (this.ready) {
+      let current = this.settings.snapshot(SettingsState.draft);
+      if (this.patch(current) != this.sent) { this.replace = false; }
+    }
+    this.name = data.user.username;
+    this.mail = data.user.email;
+    this.bio = data.user.bio.text;
+    this.image = data.user.image.text;
+    this.bioNull = data.user.bio.isNull;
+    this.imageNull = data.user.image.isNull;
+    this.ready = true;
+    this.message = "最新の設定を取得しました。入力中の内容を保持しています";
+    if (this.replace) { this.useCurrent(); }
+    this.replace = false;
+    return 1;
+  }
+
+  useCurrent(): void {
+    this.settings.dispatch(new SettingsForm { username: this.name, email: this.mail,
+      bio: this.bio, image: this.image, bioMode: "", imageMode: "" });
+    this.message = "";
+  }
+
+  mode(value: string, original: string, choice: string): string {
+    if (choice == "null") { return "null"; }
+    if (choice == "empty") { return "value"; }
+    if (value == original) { return "omit"; }
+    return "value";
+  }
+
+  patch(value: SettingsForm): string {
+    let bio = value.bio;
+    let image = value.image;
+    if (value.bioMode == "empty") { bio = ""; }
+    if (value.imageMode == "empty") { image = ""; }
+    let fields = new SettingsFields { username: value.username, email: value.email, bio: bio, image: image };
+    let modes = new SettingsFields { username: this.mode(value.username, this.name, ""),
+      email: this.mode(value.email, this.mail, ""), bio: this.mode(bio, this.bio, value.bioMode),
+      image: this.mode(image, this.image, value.imageMode) };
+    return Json.encodePatch<SettingsRequest>(fields, modes);
+  }
+
+  save(value: SettingsForm): void {
+    if (this.ticket == 0) {
+      this.message = "メールアドレスを確認してください";
+      if (value.email.contains("@")) {
+        this.message = "";
+        this.sent = this.patch(value);
+        this.commands.dispatch(new Change { operation: "settings", target: "", number: 0, payload: this.sent });
+      }
+    }
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void {
+    this.track(0);
+    this.settings.dispatch(new SettingsForm { username: "", email: "", bio: "", image: "", bioMode: "", imageMode: "" });
+  }
+}

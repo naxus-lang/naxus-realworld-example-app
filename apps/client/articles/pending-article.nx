@@ -1,0 +1,8 @@
+struct PendingArticle {
+  publicId: string;
+  key: string;
+  method: string;
+  slug: string;
+  version: string;
+  payload: string;
+}

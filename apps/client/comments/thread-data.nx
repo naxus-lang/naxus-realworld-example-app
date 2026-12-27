@@ -1,0 +1,2 @@
+import { CommentData } from "./comment-data.nx";
+struct ThreadData { comments: List<CommentData>; }

@@ -1,0 +1,13 @@
+import { getenv } from "./bridge-ffi.nx";
+import { strnlen } from "./bridge-ffi.nx";
+import { timingsafe_bcmp } from "./bridge-ffi.nx";
+
+class Bridge {
+  accepts(value: string): boolean {
+    if (value.length() != 64) { return false; }
+    let key: Ptr<u8> = getenv("REALWORLD_BRIDGE");
+    if (key == null) { return false; }
+    if (int(strnlen(key, CSize(65))) != 64) { return false; }
+    return int(timingsafe_bcmp(key, value, CSize(64))) == 0;
+  }
+}

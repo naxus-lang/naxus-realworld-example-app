@@ -47,6 +47,32 @@ def copy_workspace(root, *, fixture=True):
             shutil.copyfile(ROOT / "tools/fixtures/workspace.nx", root / boundaries.MEMBERS[app] / "main.nx")
 
 
+def copy_transport_fixture(root):
+    """Keep the M27.3 wire oracle isolated from the database-backed routes.
+
+    Use the historical article handlers and editors only in a temporary copy.
+    Pin the matching old session fixtures here too. The live
+    article application is exercised separately by check_article_replay.py.
+    """
+    copy_workspace(root, fixture=False)
+    for rel in ("apps/server/favorite-article/favorite-article-controller.nx",
+                "apps/server/main.nx", "apps/server/article-write.nx", "apps/server/auth/auth-controller.nx",
+                "apps/server/auth/session-cookies.nx", "apps/server/auth/registration-controller.nx",
+                "apps/client/tags/tags.html", "apps/client/auth/register.html", "apps/client/articles/article-row.nx",
+                "apps/client/home.html", "apps/client/home-component.nx", "apps/client/auth/session.html",
+                "apps/client/auth/session-component.nx", "apps/client/auth/register-component.nx",
+                "apps/client/index.html", "apps/client/app.html", "apps/client/app-routes.nx",
+                "apps/client/app-component.nx", "apps/client/tags/tags-component.nx"):
+        (root / rel).write_bytes(subprocess.check_output(["git", "show", "4c8d0dc:" + rel], cwd=ROOT))
+    for feature in ("create-article", "edit-article", "articles"):
+        for path in (ROOT / "apps/server" / feature / (feature + "-controller.nx"),
+                     ROOT / "apps/client" / feature / (feature + "-component.nx"),
+                     ROOT / "apps/client" / feature / (feature + ".html")):
+            relative = path.relative_to(ROOT)
+            (root / relative).write_bytes(subprocess.check_output(
+                ["git", "show", "4c8d0dc:" + relative.as_posix()], cwd=ROOT))
+
+
 def fingerprints(root, app):
     out = root / ".naxus/out" / app
     return {f.relative_to(out): sha256(f.read_bytes()).digest()

@@ -1,0 +1,32 @@
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { Post } from "@naxus/http/post";
+import { Delete } from "@naxus/http/delete";
+import { HttpRequest } from "@naxus/http/http-request";
+import { ArticleWrite } from "../article-write.nx";
+import { ArticleStore } from "../articles/article-store.nx";
+import { ArticleSql } from "../articles/article-sql.nx";
+import { ProfileSql } from "./profile-sql.nx";
+import { Commands } from "../commands.nx";
+
+@Controller("/api/profiles")
+class ProfilesController {
+  constructor(private commands: Commands, private store: ArticleStore, private write: ArticleWrite,
+              private sql: ProfileSql, private articles: ArticleSql) {}
+
+  @Get("/:username")
+  profile(req: HttpRequest) {
+    let value = this.store.read(this.write.actor(), Http.param("username"), this.sql.read(this.articles.viewer()));
+    return this.write.response(value, 200.0);
+  }
+
+  @Post("/:username/follow")
+  follow(req: HttpRequest) {
+    return this.commands.relation(req, "follow.add", Http.param("username"));
+  }
+
+  @Delete("/:username/follow")
+  unfollow(req: HttpRequest) {
+    return this.commands.relation(req, "follow.remove", Http.param("username"));
+  }
+}

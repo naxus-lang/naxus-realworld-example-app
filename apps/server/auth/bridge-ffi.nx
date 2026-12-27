@@ -1,0 +1,5 @@
+// macOS libc. getenv returns process-owned memory. The server never mutates
+// its environment. Both buffers are checked before comparing exactly 64 bytes.
+extern "C" function getenv(name: CStr): Ptr<u8>;
+extern "C" function strnlen(value: Ptr<u8>, limit: CSize): CSize;
+extern "C" function timingsafe_bcmp(a: Ptr<u8>, b: CBytes, n: CSize): CInt;

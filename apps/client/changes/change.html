@@ -1,0 +1,14 @@
+@if (message != "") {
+  <aside class="response" role="status">
+    <p>{{ message }}</p>
+    @if (ticket > 0) {
+      <button type="button" class="stop-change" (click)="cancel()">通信を取り消す</button>
+    } @else {
+      @if (pending) {
+        <p>記録済みの内容で再送します　{{ label }}　{{ target }}</p>
+        <button type="button" class="retry-change" (click)="retry()">同じ操作を再送</button>
+        <button type="button" class="discard-change" (click)="discard()">記録を消す</button>
+      }
+    }
+  </aside>
+}

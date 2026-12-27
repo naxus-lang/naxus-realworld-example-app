@@ -1,3 +1,8 @@
+import { Store } from "@naxus/store/store";
+import { ListState } from "../articles/list-state.nx";
+import { ListQuery } from "../articles/list-query.nx";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
 import { HttpClient } from "@naxus/browser/http-client";
 import { TagsDto } from "contracts/tags-dto";
 import { TagRow } from "./tag-row.nx";
@@ -8,27 +13,32 @@ class TagsComponent {
   message: string = "";
   rows: List<TagRow> = new List<TagRow> {};
 
-  constructor(private http: HttpClient) {}
+  constructor(private list: Store<ListState>, private activity: Store<ActivityState>, private http: HttpClient) {}
 
   onInit(): void { this.reload(); }
+
+  choose(value: string): void {
+    this.list.dispatch(new ListQuery { mode: "all", tag: value, author: "", favorited: "",
+      offset: "", limit: "", push: true });
+  }
 
   reload(): void {
     this.http.cancel(this.ticket);
     this.message = "読み込み中";
-    this.ticket = this.http.request("GET", "/api/tags", "", this.loaded);
+    this.track(this.http.request("GET", "/api/tags", "", this.loaded));
   }
 
   cancel(): void {
     if (this.ticket > 0) {
       this.http.cancel(this.ticket);
-      this.ticket = 0;
+      this.track(0);
       this.message = "取得を取り消しました";
     }
   }
 
   loaded(): void {
     this.read();
-    this.ticket = 0;
+    this.track(0);
   }
 
   read(): int {
@@ -54,4 +64,11 @@ class TagsComponent {
     if (result.tags.length() > 0) { this.message = this.http.decimal(result.tags.length()) + " 件"; }
     return 1;
   }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void { this.track(0); }
 }

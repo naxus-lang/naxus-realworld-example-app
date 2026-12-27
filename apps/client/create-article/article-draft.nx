@@ -1,0 +1,6 @@
+struct ArticleDraft {
+  title: string;
+  description: string;
+  body: string;
+  tag: string;
+}

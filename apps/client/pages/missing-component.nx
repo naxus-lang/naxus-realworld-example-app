@@ -1,0 +1,4 @@
+import { ErrorComponent } from "./error-component.nx";
+
+@Component({ selector: "page-missing", templateUrl: "./missing.html" })
+class MissingComponent {}

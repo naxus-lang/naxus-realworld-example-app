@@ -1,0 +1,120 @@
+import { PgSchema } from '@naxus/schema/pg-schema';
+import { SchemaColumn } from '@naxus/schema/schema-column';
+import { SchemaKey } from '@naxus/schema/schema-key';
+
+class Schema {
+  constructor(private schema: PgSchema) {}
+
+  define(columns: List<SchemaColumn>, keys: List<SchemaKey>): void {
+    this.initial(columns, keys);
+    this.additions(columns, keys);
+  }
+
+  additions(columns: List<SchemaColumn>, keys: List<SchemaKey>): void {
+    columns.add(this.schema.column("Article", "version", "integer", false, "1"));
+
+    // A deleted subject or resource must not cascade into the replay record.
+    columns.add(this.schema.column("IdempotencyRecord", "actorId", "integer", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "operation", "text", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "requestKey", "text", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "target", "text", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "inputDigest", "text", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "createdAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "resultExpiresAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "keyExpiresAt", "timestamp(3)", false, ""));
+    // Reserve first, then fill the permitted result in the same transaction.
+    columns.add(this.schema.column("IdempotencyRecord", "resultKind", "text", true, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "httpStatus", "integer", true, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "responseVersion", "integer", true, ""));
+    columns.add(this.schema.column("IdempotencyRecord", "responseBody", "text", true, ""));
+    keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_pkey", "primary", "actorId", "operation", "requestKey"));
+    keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_resultExpiresAt_idx", "index", "resultExpiresAt", ""));
+    keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_keyExpiresAt_idx", "index", "keyExpiresAt", ""));
+  }
+
+  // Fixed 2a8ad33 schema used to verify the first migration independently.
+  initial(columns: List<SchemaColumn>, keys: List<SchemaKey>): void {
+    columns.add(this.schema.column("User", "id", "integer", false, "serial"));
+    columns.add(this.schema.column("User", "publicId", "text", false, ""));
+    columns.add(this.schema.column("User", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    columns.add(this.schema.column("User", "updatedAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("User", "username", "text", false, ""));
+    columns.add(this.schema.column("User", "email", "text", false, ""));
+    columns.add(this.schema.column("User", "bio", "text", true, ""));
+    columns.add(this.schema.column("User", "image", "text", true, ""));
+    keys.add(this.schema.key("User", "User_pkey", "primary", "id", ""));
+    keys.add(this.schema.key("User", "User_publicId_key", "unique", "publicId", ""));
+    keys.add(this.schema.key("User", "User_username_key", "unique", "username", ""));
+    keys.add(this.schema.key("User", "User_email_key", "unique", "email", ""));
+
+    columns.add(this.schema.column("Account", "id", "integer", false, "serial"));
+    columns.add(this.schema.column("Account", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    columns.add(this.schema.column("Account", "updatedAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("Account", "userId", "integer", false, ""));
+    columns.add(this.schema.column("Account", "provider", "text", false, ""));
+    columns.add(this.schema.column("Account", "sub", "text", false, ""));
+    columns.add(this.schema.column("Account", "email", "text", false, ""));
+    keys.add(this.schema.key("Account", "Account_pkey", "primary", "id", ""));
+    keys.add(this.schema.key("Account", "Account_email_idx", "index", "email", ""));
+    keys.add(this.schema.key("Account", "Account_provider_sub_key", "unique", "provider", "sub"));
+    keys.add(this.schema.foreign("Account", "Account_userId_fkey", "userId", "User", "id", "CASCADE", "CASCADE", "user", "accounts"));
+
+    columns.add(this.schema.column("Article", "id", "integer", false, "serial"));
+    columns.add(this.schema.column("Article", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    columns.add(this.schema.column("Article", "updatedAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    columns.add(this.schema.column("Article", "slug", "text", false, ""));
+    columns.add(this.schema.column("Article", "title", "text", false, ""));
+    columns.add(this.schema.column("Article", "description", "text", true, ""));
+    columns.add(this.schema.column("Article", "body", "text", false, ""));
+    columns.add(this.schema.column("Article", "tags", "text[]", true, ""));
+    columns.add(this.schema.column("Article", "userId", "integer", false, ""));
+    keys.add(this.schema.key("Article", "Article_pkey", "primary", "id", ""));
+    keys.add(this.schema.key("Article", "Article_slug_key", "unique", "slug", ""));
+    keys.add(this.schema.key("Article", "Article_tags_idx", "index", "tags", ""));
+    keys.add(this.schema.key("Article", "Article_userId_idx", "index", "userId", ""));
+    keys.add(this.schema.foreign("Article", "Article_userId_fkey", "userId", "User", "id", "CASCADE", "CASCADE", "user", "articles"));
+
+    columns.add(this.schema.column("Comment", "id", "integer", false, "serial"));
+    columns.add(this.schema.column("Comment", "publicId", "text", false, ""));
+    columns.add(this.schema.column("Comment", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    columns.add(this.schema.column("Comment", "updatedAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("Comment", "body", "text", false, ""));
+    columns.add(this.schema.column("Comment", "articleId", "integer", false, ""));
+    columns.add(this.schema.column("Comment", "userId", "integer", false, ""));
+    keys.add(this.schema.key("Comment", "Comment_pkey", "primary", "id", ""));
+    keys.add(this.schema.key("Comment", "Comment_publicId_key", "unique", "publicId", ""));
+    keys.add(this.schema.key("Comment", "Comment_articleId_idx", "index", "articleId", ""));
+    keys.add(this.schema.key("Comment", "Comment_userId_idx", "index", "userId", ""));
+    keys.add(this.schema.foreign("Comment", "Comment_articleId_fkey", "articleId", "Article", "id", "CASCADE", "CASCADE", "article", "comments"));
+    keys.add(this.schema.foreign("Comment", "Comment_userId_fkey", "userId", "User", "id", "CASCADE", "CASCADE", "user", "comments"));
+
+    columns.add(this.schema.column("Follow", "followerId", "integer", false, ""));
+    columns.add(this.schema.column("Follow", "followingId", "integer", false, ""));
+    columns.add(this.schema.column("Follow", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    keys.add(this.schema.key("Follow", "Follow_pkey", "primary", "followerId", "followingId"));
+    keys.add(this.schema.key("Follow", "Follow_followerId_idx", "index", "followerId", ""));
+    keys.add(this.schema.key("Follow", "Follow_followingId_idx", "index", "followingId", ""));
+    keys.add(this.schema.foreign("Follow", "Follow_followerId_fkey", "followerId", "User", "id", "CASCADE", "CASCADE", "follower", "following"));
+    keys.add(this.schema.foreign("Follow", "Follow_followingId_fkey", "followingId", "User", "id", "CASCADE", "CASCADE", "following", "followers"));
+
+    columns.add(this.schema.column("Favorite", "userId", "integer", false, ""));
+    columns.add(this.schema.column("Favorite", "articleId", "integer", false, ""));
+    columns.add(this.schema.column("Favorite", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    keys.add(this.schema.key("Favorite", "Favorite_pkey", "primary", "userId", "articleId"));
+    keys.add(this.schema.key("Favorite", "Favorite_userId_idx", "index", "userId", ""));
+    keys.add(this.schema.key("Favorite", "Favorite_articleId_idx", "index", "articleId", ""));
+    keys.add(this.schema.foreign("Favorite", "Favorite_userId_fkey", "userId", "User", "id", "CASCADE", "CASCADE", "user", "favorites"));
+    keys.add(this.schema.foreign("Favorite", "Favorite_articleId_fkey", "articleId", "Article", "id", "CASCADE", "CASCADE", "article", "favorites"));
+
+    columns.add(this.schema.column("RefreshToken", "id", "integer", false, "serial"));
+    columns.add(this.schema.column("RefreshToken", "token", "text", false, ""));
+    columns.add(this.schema.column("RefreshToken", "userId", "integer", false, ""));
+    columns.add(this.schema.column("RefreshToken", "expiresAt", "timestamp(3)", false, ""));
+    columns.add(this.schema.column("RefreshToken", "createdAt", "timestamp(3)", false, "CURRENT_TIMESTAMP"));
+    keys.add(this.schema.key("RefreshToken", "RefreshToken_pkey", "primary", "id", ""));
+    keys.add(this.schema.key("RefreshToken", "RefreshToken_token_key", "unique", "token", ""));
+    keys.add(this.schema.key("RefreshToken", "RefreshToken_userId_idx", "index", "userId", ""));
+    keys.add(this.schema.key("RefreshToken", "RefreshToken_expiresAt_idx", "index", "expiresAt", ""));
+    keys.add(this.schema.foreign("RefreshToken", "RefreshToken_userId_fkey", "userId", "User", "id", "CASCADE", "CASCADE", "user", "refreshTokens"));
+  }
+}

@@ -13,7 +13,7 @@ from urllib.parse import quote
 import boundaries
 from check_create_article import CALLBACK, prepare_editor, POST, SESSION, fetch, malformed, session, wire
 from check_tags import Delay, MIME, hold, observe_abort
-from check_workspace import PROFILES, ROOT, build, copy_workspace
+from check_workspace import PROFILES, ROOT, build, copy_transport_fixture
 from tags_server import Gateway, gateway, native
 
 REFERENCE = json.loads((ROOT / "tools/fixtures/article-edit.json").read_text())
@@ -369,7 +369,7 @@ def run_checks(description, native_cases, browser):
     for profile in PROFILES:
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            copy_workspace(root, fixture=False)
+            copy_transport_fixture(root)
             if not args.native_only:
                 build(root, "client", profile)
             with native(root, profile) as port:

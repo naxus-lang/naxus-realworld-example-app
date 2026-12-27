@@ -2,10 +2,10 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>記事とタグ | RealWorld</title>
+<title>conduit | RealWorld</title>
 <style>
   :root { font: 16px/1.6 system-ui, sans-serif; color: #18372e; background: #f6f8f5 }
-  body { max-width: 46rem; margin: 8vh auto; padding: 1rem }
+  body { max-width: 70rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem) }
   header, ul { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
   h1 { font-size: 1.55rem; margin-right: auto }
   section { background: white; border: 1px solid #dbe4de; border-radius: 1rem; padding: 1.4rem }
@@ -14,15 +14,42 @@
   li { padding: .25rem .8rem; color: #164b38; background: #dff3e8; border-radius: 1.2rem; overflow-wrap: anywhere; white-space: pre-wrap }
   li:empty::after { content: "（空文字）"; color: #58675f }
   button { cursor: pointer; font: inherit; border-radius: .5rem; border: 1px solid #68897e; background: white; color: #164b38; padding: .35rem .9rem }
-  section > button:first-of-type { background: #186046; color: white }
+  #search, #post-comment, .action, .retry-change { background: #186046; color: white }
   button:hover { border-color: #164b38; box-shadow: 0 0 0 2px #b8dbcb }
-  .session { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; border-bottom: 1px solid #cddad3; padding-bottom: .9rem }
-  .session > div { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere }
-  .session a { padding: .4rem .9rem; background: #186046; color: white; border-radius: .5rem; text-decoration: none }
-  .session a:hover { background: #134632 }
-  .session-result, .session-state { font-size: .92rem }
-  .session-result:not(:empty) { margin-top: .35rem }
-  .session a.resume, .registration a { color: #164b38; background: transparent; text-decoration: underline }
+  * { box-sizing: border-box }
+  a { color: #165b44; text-underline-offset: .22em }
+  .mast { padding: 1.1rem 0; border-bottom: 1px solid #cddad3; gap: 1.25rem }
+  .mast a { text-decoration: none; font-weight: 600 }
+  .mast a:hover { text-decoration: underline }
+  .mast a.brand { font: bold 2rem/1.2 Georgia, serif; letter-spacing: -.045em }
+  app-session { flex: 1 1 24rem; min-width: 0 }
+  .session, .account, .heading, .notice, footer { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem }
+  .session, .account { justify-content: flex-end }
+  .session { min-height: 2.6rem }
+  .account { gap: 1rem; font-size: .84rem; margin-top: .35rem; color: #486158 }
+  .account button, .article-link, .author, .session-name { padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere }
+  .article-link { font-size: 1.35rem; font-weight: 650; text-align: left }
+  .primary { display: inline-block; padding: .5rem 1rem; background: #186046; color: white; border-radius: .5rem; text-decoration: none }
+  .progress { height: 1.7rem; padding: .18rem 0; font-size: .9rem; color: #165b44 }
+  #busy::before { content: ""; display: inline-block; width: .75rem; height: .75rem; border: 2px solid #85c1a6; border-top-color: #165b44; border-radius: 50%; margin-right: .5rem; animation: spin .8s linear infinite }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { #busy::before { animation: none } }
+  .notice { background: #e0f1e8; padding: .65rem 1rem; border-radius: .6rem; justify-content: space-between }
+  .notice button { font-size: .9rem }
+  .heading h1 { margin: .4rem auto .9rem 0 }
+  .feed { display: grid; grid-template-columns: minmax(0, 3fr) minmax(13rem, 1fr); gap: 1.4rem }
+  .feed aside h2 { margin-top: .35rem }
+  .reader .body { margin-top: 1.1rem; white-space: pre-wrap }
+  .reader, .login, .error { overflow-wrap: anywhere }
+  .login a, .error a, .return { display: inline-block; margin: 1rem 1rem 0 0 }
+  footer { margin: 3rem 0 1.5rem; padding-top: 1.1rem; font-size: .9rem; color: #486158; border-top: 1px solid #cddad3 }
+  footer span { margin-left: auto }
+  @media (max-width: 48rem) {
+    .feed { grid-template-columns: minmax(0, 1fr) }
+    .mast { gap: .7rem }
+    .session, .account { justify-content: flex-start }
+    section { padding: 1rem }
+  }
   .registration { max-width: 29rem; margin: 0 auto; padding: 1.5rem; overflow-wrap: anywhere }
   .registration h1 { margin: .55rem 0 }
   .registration label, .registration small { display: block; margin: .75rem 0 .4rem }
@@ -39,6 +66,12 @@
   .favorite > button { margin: .25rem .4rem 0 0 }
   .favorite article { padding-top: .8rem }
   .favorite .state { font-weight: 600; color: #186046 }
+  .edit .version { display: inline-block; margin-left: .6rem; font-weight: 600 }
+  .edit article { background: #f4f8f6; border: 1px solid #dbe4de; border-radius: .65rem; padding: .85rem 1rem }
+  .edit .draft-heading { margin-top: 1.3rem }
+  .editor [role=status]:not(:empty) { border-left: .23rem solid #648e7d; padding: .25rem .65rem }
+  .editor .retry { margin: .65rem .3rem 0 0; background: #186046; color: white }
+  .slug { font-family: ui-monospace, monospace; font-size: .86rem; user-select: all; overflow-wrap: anywhere }
   .edit .changes { border-top: 1px solid #dbe4de; margin-top: 1rem; padding-top: .7rem; font-weight: 600 }
   .edit > button { margin: .25rem .3rem 0 0; background: white; color: #164b38 }
   .edit > .submit { background: #186046; color: white }
@@ -52,7 +85,153 @@
   .byline, #applied { font-size: .9rem }
   .summary { color: #18372e; margin: .5rem 0 }
   .tags { color: #186046; white-space: pre-wrap }
+  :focus-visible { outline: 3px solid #228960; outline-offset: 3px }
+  button:disabled { opacity: .52; cursor: default; box-shadow: none }
+  section { min-width: 0; overflow-wrap: anywhere; box-shadow: 0 3px 12px #133c2810 }
+  .catalog { margin-bottom: 1rem }
+  .tabs, .pager, .count, .actions, .response { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center }
+  .tabs { border-bottom: 1px solid #dbe4de; gap: 1.2rem; margin: -.6rem 0 1.1rem }
+  .tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; padding: .6rem .1rem; color: #45655a }
+  .tabs button.active { color: #126240; border-color: currentColor; font-weight: bold }
+  .catalog .filters { grid-template-columns: repeat(3, minmax(0, 2fr)) 1fr 1fr }
+  .filters label, .preferences label { font-size: .9rem; font-weight: 600; color: #375d4e }
+  .filters input, .preferences input, select, .preferences textarea { margin-top: .3rem; font-size: 1rem; font-weight: normal }
+  .catalog > button, .editor button, .preferences button, .response button { margin: .25rem .2rem .25rem 0 }
+  .catalog article { padding-top: .3rem }
+  .catalog .slug { color: #587166; font-size: .79rem; margin-bottom: .35rem }
+  .catalog .favorite-toggle, .thread button:not(#post-comment), .pager, .response { font-size: .9rem }
+  .count, .pager, .actions { margin-top: 1.1rem }
+  .count { justify-content: space-between }
+  #total { font-weight: 650; margin: 0 }
+  .pager { border-top: 1px solid #dbe4de; padding-top: 1rem; color: #375d4e }
+  .topic { padding: 0; margin: 0; border: 0; background: none; overflow-wrap: anywhere }
+  .topic:empty::after { content: "（空文字）" }
+  .topic:hover { box-shadow: none; text-decoration: underline }
+  .thread, .reader, .settings, .login, .editor { max-width: 50rem; margin: 0 auto 1rem }
+  .reader h1, .settings h1, .thread h2 { margin-top: 0 }
+  .reader .body, .comment .body { white-space: pre-wrap; line-height: 1.85; color: #18372e }
+  .reader + app-articles { display: block; max-width: 50rem; margin: auto }
+  .preferences { margin-top: .8rem }
+  .preferences label { display: block; margin-bottom: .8rem }
+  select { width: 100%; border: 1px solid #68897e; padding: .45rem; background: white; color: inherit; border-radius: .4rem }
+  .preferences textarea, .thread textarea { min-height: 6rem }
+  small, .remove-comment { color: #923814 }
+  .response { background: #fff5de; padding: .75rem 1rem; margin: 0 auto .85rem; border-radius: .65rem; overflow-wrap: anywhere }
+  .comment, .current { padding: 1rem 0 }
+  .comment .byline { margin: .5rem 0 }
+  .current { border-top: 1px solid #dbe4de; margin-top: 1rem }
+  .current h2 { margin-top: 0 }
+  .login, .settings { max-width: 40rem }
+  @media (max-width: 66rem) {
+    .catalog .filters { grid-template-columns: repeat(2, minmax(0,1fr)) }
+    .filters label:nth-child(3) { grid-column: 1 / -1 }
+  }
+  @media (max-width: 32rem) {
+    .account { gap: .55rem }
+    .account button { font-size: .82rem }
+    .tabs { gap: .8rem }
+    .tabs button, .catalog > button { font-size: .9rem }
+    .pager span { width: 100% }
+  }
+  #app[data-initial] .progress, #app[data-initial] .account { visibility: hidden }
+  .languages { display: flex; gap: .8rem; font-size: .9rem }
+  .languages [aria-current] { border-bottom: 2px solid; color: #18372e }
+  .policy { max-width: 48rem; margin: 0 auto }
+  .policy h2 { margin-top: 1.5rem }
+  .policy p { margin-bottom: .8rem }
+  .reader .markdown { white-space: normal }
+  .markdown ul, .markdown ol { display: block; padding-left: 1.5rem; margin: .75rem 0 }
+  .markdown ul { list-style: disc }
+  .markdown li { white-space: normal; padding: 0; background: transparent }
+  .markdown pre { overflow: auto; background: #edf4f0; padding: 1rem; border-radius: .45rem }
+  .markdown p { margin: .75rem 0 }
+  .markdown blockquote { border-left: 3px solid #668c7e; padding-left: 1rem; margin: 1rem 0 }
+  #consent:not([hidden]) { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap;
+    background: #edf4ee; border-top: 1px solid #b4c9bb; padding: 1rem; margin-bottom: 1rem }
+  #consent p { flex: 1 1 24rem }
+  #accept, #reject { min-width: 6rem }
 </style>
-<main id="app"></main>
+<script data-route-pages>
+  // Record composition even if the module is still being downloaded.
+  document.addEventListener("compositionstart", event => {
+    const root = event.target.closest("#app[data-initial]")
+    if (root) {
+      root.composing = event.target
+      root.beforeComposition = event.target.value
+    }
+  }, true)
+  document.addEventListener("compositionend", event => {
+    const root = event.target.closest("#app")
+    if (root) {
+      root.composing = null
+      delete root.beforeComposition
+    }
+  }, true)
+  document.addEventListener("click", event => {
+    // While attaching, links still follow their href by normal navigation.
+    if (event.target.closest("#app[data-initial] a")) event.stopImmediatePropagation()
+    if (event.target.closest("#app[data-initial] button")) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }, true)
+</script>
+<div id="app"></div>
+<script type="module">
+  // The browser package exposes click/input. Forward tab restoration to
+  // the same Naxus control as a manual check, without reading credentials.
+  // ActivatedRoute reads location.search but the SDK keeps a route alive
+  // on query-only changes. Only accept a same-path query from the list.
+  let host = document.getElementById("app")
+  if (!host) {
+    host = document.createElement("div")
+    host.id = "app"
+    document.body.prepend(host)
+  }
+  let last = ""
+  new MutationObserver(() => {
+    const intent = document.getElementById("list-intent")?.textContent || ""
+    if (intent === last) return
+    last = intent
+    if (!/^\d+\|(\?.*)?$/.test(intent)) return
+    const url = new URL(location.href)
+    url.search = intent.slice(intent.indexOf("|") + 1)
+    url.hash = ""
+    if (url.href !== location.href) {
+      history.pushState(null, "", url)
+      window.dispatchEvent(new Event("rw-query"))
+    }
+  }).observe(host, {childList:true, subtree:true, characterData:true})
+  function observeRoute() {
+    const page = document.getElementById("restore-list")
+    if (page) queueMicrotask(() => {
+      if (page.isConnected) page.click()
+    })
+  }
+  window.addEventListener("popstate", observeRoute)
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a")
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    // Match the router's single trailing slash normalization.
+    const path = p => p.endsWith("//") ? p : p.replace(/\/$/, "")
+    if (link.origin === location.origin && path(link.pathname) === path(location.pathname)
+        && link.search !== location.search) observeRoute()
+  }, true)
+
+  let scheduled = 0
+  function resume() {
+    // Chrome may focus the new document between the two modules. The
+    // initial session check still lies ahead and covers that event.
+    if (!document.querySelector("#app[data-start] #resume-session")) return
+    clearTimeout(scheduled)
+    scheduled = setTimeout(() => {
+      if (!document.hidden) document.getElementById("resume-session")?.click()
+    }, 80)
+  }
+  window.addEventListener("focus", resume)
+  window.addEventListener("pageshow", event => { if (event.persisted) resume() })
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) resume() })
+  window.addEventListener("pagehide", () => clearTimeout(scheduled))
+</script>
 <script type="module" src="/main.mjs"></script>
 </html>

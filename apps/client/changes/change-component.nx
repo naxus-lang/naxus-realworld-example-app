@@ -1,0 +1,329 @@
+import { ErrorText } from "../i18n/error-text.nx";
+import { ClearReceipt } from "./clear-receipt.nx";
+import { Store } from "@naxus/store/store";
+import { HttpClient } from "@naxus/browser/http-client";
+import { Attempts } from "../articles/attempts.nx";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { Notice } from "../shell/notice.nx";
+import { SessionState } from "../shell/session-state.nx";
+import { CheckState } from "../shell/check-state.nx";
+import { Recheck } from "../shell/recheck.nx";
+import { ReviewState } from "../shell/review-state.nx";
+import { InspectChange } from "./inspect-change.nx";
+import { CurrentUserDto } from "contracts/current-user-dto";
+import { ErrorDto } from "contracts/error-dto";
+import { ValidationDto } from "contracts/validation-dto";
+import { ChangeApi } from "./change-api.nx";
+import { PendingChange } from "./pending-change.nx";
+import { ChangeState } from "./change-state.nx";
+import { Change } from "./change.nx";
+import { Viewer } from "./viewer.nx";
+import { Outcome } from "./outcome.nx";
+import { ResultState } from "./result-state.nx";
+
+@Component({ selector: "app-change", templateUrl: "./change.html" })
+class ChangeComponent {
+  @Input()
+  place: string = "";
+  @Input()
+  owner: string = "";
+  actor: string = "";
+  name: string = "";
+  ticket: int = 0;
+  phase: string = "";
+  message: string = "";
+  operation: string = "";
+  target: string = "";
+  number: int = 0;
+  payload: string = "";
+  key: string = "";
+  pending: boolean = false;
+  baseline: int = 0;
+  label: string = "";
+
+  constructor(private errorText: ErrorText, private api: ChangeApi, private attempts: Attempts, private http: HttpClient,
+    private commands: Store<ChangeState>, private results: Store<ResultState>, private checks: Store<CheckState>,
+    private session: Store<SessionState>, private reviews: Store<ReviewState>, private activity: Store<ActivityState>) {}
+
+  onInit(): void {
+    this.baseline = this.commands.snapshot(ChangeState.sequence);
+    this.commands.select(ChangeState.sequence).subscribe(this, n => this.requested(n));
+    this.session.select(SessionState.generation).subscribe(this, n => this.changed(n));
+  }
+
+  changed(n: int): void { this.changeViewer(); }
+
+  changeViewer(): int {
+    let status = this.session.snapshot(SessionState.status);
+    let username = this.session.snapshot(SessionState.name);
+    // A passive header check must not silently refresh access on the home page.
+    if (this.place == "home") {
+      if (status == "member") {
+        if (this.actor != "") {
+          let resumed = this.session.snapshot(SessionState.resumed);
+          if (resumed == false) { if (this.name == username) { return 0; } }
+        }
+      }
+    }
+    this.stop();
+    if (status == "member") {
+      this.name = username;
+      if (this.owner != "") { this.identify(this.owner); }
+      else {
+        this.phase = "view";
+        this.track(this.http.request("GET", "/api/auth/me", "", this.viewed));
+        if (this.ticket == 0) { this.identify(""); }
+      }
+    } else { this.identify(""); }
+    return 1;
+  }
+
+  viewed(): void {
+    let id = this.attempts.viewer(this.ticket);
+    if (id != "") {
+      let user = Json.decodeStrict<CurrentUserDto>(this.http.body(this.ticket));
+      if (user.username != this.name) { id = ""; }
+    }
+    this.track(0);
+    this.identify(id);
+  }
+
+  identify(id: string): void {
+    this.phase = "";
+    if (this.actor != id) {
+      if (this.actor != "") {
+        this.commands.dispatch(new Change { operation: "", target: "", number: 0, payload: "" });
+      }
+      this.actor = id;
+      this.pending = false;
+      this.clear();
+      this.message = "";
+    }
+    this.results.dispatch(new Viewer { id: id });
+    if (id != "") {
+      if (this.pending == false) {
+        if (this.api.saved(id) != "") {
+          this.pending = true;
+          if (this.restore()) { this.review(); }
+        }
+      }
+    }
+  }
+
+  clear(): void {
+    this.operation = "";
+    this.key = "";
+    this.target = "";
+    this.number = 0;
+    this.payload = "";
+    this.label = "";
+  }
+
+  restore(): boolean {
+    this.message = "送信記録を確認できません。再送できません";
+    let row = Json.decodeStrict<PendingChange>(this.api.saved(this.actor));
+    if (Json.peekDecodeOk() == false) { return false; }
+    if (row.publicId != this.actor) { return false; }
+    if (row.key == "") { return false; }
+    if (this.key != "") { if (row.key != this.key) { return false; } }
+    if (this.api.path(row.operation, row.target, row.number) == "") { return false; }
+    this.operation = row.operation;
+    this.target = row.target;
+    this.number = row.number;
+    this.payload = row.payload;
+    this.key = row.key;
+    this.describe();
+    this.message = "前回の送信結果は未確認です";
+    return true;
+  }
+
+  describe(): void {
+    this.label = "設定の保存";
+    if (this.operation == "favorite") { this.label = "お気に入り登録"; }
+    if (this.operation == "unfavorite") { this.label = "お気に入り解除"; }
+    if (this.operation == "follow") { this.label = "フォロー"; }
+    if (this.operation == "unfollow") { this.label = "フォロー解除"; }
+    if (this.operation == "comment") { this.label = "コメント投稿"; }
+    if (this.operation == "remove") { this.label = "コメント削除 " + this.http.decimal(this.number); }
+  }
+
+  requested(n: int): void {
+    if (n > this.baseline) {
+      let op = this.commands.snapshot(ChangeState.operation);
+      if (op != "") { this.begin(op); }
+    }
+  }
+
+  begin(op: string): int {
+    if (this.ticket != 0) { return 0; }
+    if (this.pending) { this.message = "未確認の操作を先に確認してください"; return 0; }
+    if (this.actor == "") { this.message = "ログイン状態を確認してください"; return 0; }
+    this.operation = op;
+    this.target = this.commands.snapshot(ChangeState.target);
+    this.number = this.commands.snapshot(ChangeState.number);
+    this.payload = this.commands.snapshot(ChangeState.payload);
+    if (this.api.path(op, this.target, this.number) == "") {
+      this.message = "この対象には操作できません";
+      return 0;
+    }
+    this.describe();
+    this.prepare();
+    return 1;
+  }
+
+  prepare(): void {
+    this.phase = "prepare";
+    this.message = "本人確認中";
+    this.track(this.http.request("GET", "/api/auth/me", "", this.ready));
+    if (this.ticket == 0) { this.message = "本人を確認できませんでした"; }
+  }
+
+  retry(): void {
+    if (this.ticket == 0) {
+      if (this.pending) { if (this.restore()) { this.prepare(); } }
+    }
+  }
+
+  ready(): void {
+    let id = this.attempts.viewer(this.ticket);
+    this.track(0);
+    this.send(id);
+  }
+
+  send(id: string): int {
+    this.phase = "";
+    if (id != this.actor) {
+      this.message = "アカウントを確認できないため送信しませんでした";
+      this.activity.dispatch(new Notice { message: this.message });
+      this.identify("");
+      this.checks.dispatch(new Recheck { reason: "account" });
+      return 0;
+    }
+    if (id == "") { return 0; }
+    if (this.pending) {
+      if (this.restore() == false) { return 0; }
+    } else {
+      this.key = this.api.keep(id, this.operation, this.target, this.number, this.payload);
+      if (this.key == "") { this.message = "記録を保存できないため送信しませんでした"; return 0; }
+      this.pending = true;
+    }
+    this.reviews.dispatch(new InspectChange { path: "" });
+    this.phase = "write";
+    this.message = "送信中";
+    let path = this.api.path(this.operation, this.target, this.number);
+    this.track(this.http.writeHeaders(this.api.method(this.operation), this.attempts.bound(path, id),
+      this.payload, "Idempotency-Key", this.key, "", "", this.loaded));
+    if (this.ticket == 0) { this.unknown(); }
+    return 1;
+  }
+
+  loaded(): void {
+    let success = this.api.accepted(this.ticket, this.operation, this.target, this.payload);
+    let status = this.http.status(this.ticket);
+    let failure = "";
+    if (success == false) { failure = this.rejected(status); }
+    this.track(0);
+    this.phase = "";
+    if (success) {
+      let op = this.operation;
+      this.message = "";
+      this.activity.dispatch(new Notice { message: this.label + "の応答を確認しました" });
+      // A replay may acknowledge a different draft than the one now visible.
+      let accepted = this.payload;
+      this.finish();
+      this.results.dispatch(new Outcome { operation: op, confirmed: true, receipt: accepted });
+      this.results.dispatch(new ClearReceipt { done: true });
+      if (op == "settings") { this.checks.dispatch(new Recheck { reason: "settings" }); }
+    } else {
+      if (failure != "") {
+        this.message = failure;
+        this.finish();
+      } else {
+        this.unknown();
+        if (status == 401) { this.checks.dispatch(new Recheck { reason: "expired" }); }
+        if (status == 403) { this.checks.dispatch(new Recheck { reason: "forbidden" }); }
+      }
+    }
+  }
+
+  rejected(status: int): string {
+    if (this.http.contentType(this.ticket) != "application/json") { return ""; }
+    let raw = this.http.body(this.ticket);
+    if (status == 422) {
+      let invalid = Json.decodeStrict<ValidationDto>(raw);
+      if (Json.peekDecodeOk()) {
+        if (invalid.errors.length() > 0) { return "入力を確認してください（422） " + this.errorText.describe(invalid.errors[0].code); }
+        return "入力を確認してください（422）";
+      }
+    }
+    let failure = Json.decodeStrict<ErrorDto>(raw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    if (status == 409) {
+      if (failure.errorCode == "USERNAME_ALREADY_EXISTS") { return "そのユーザー名は使用されています"; }
+      if (failure.errorCode == "EMAIL_ALREADY_EXISTS") { return "そのメールアドレスは使用されています"; }
+      if (failure.errorCode == "RESULT_EXPIRED") { return this.errorText.describe(failure.errorCode); }
+      return "操作が競合しました。現在の状態を確認してください";
+    }
+    if (status == 404) { return "対象が見つかりません"; }
+    if (status == 413) { return "送信する内容が大きすぎます"; }
+    return "";
+  }
+
+  review(): void {
+    let path = this.api.readPath(this.operation, this.target);
+    if (path != "") { this.reviews.dispatch(new InspectChange { path: path }); }
+  }
+
+  unknown(): void {
+    this.phase = "";
+    this.message = "送信結果は未確認です。自動では再送しません";
+    this.review();
+    this.results.dispatch(new Outcome { operation: this.operation, confirmed: false, receipt: "" });
+  }
+
+  finish(): void {
+    this.reviews.dispatch(new InspectChange { path: "" });
+    this.api.forget(this.actor);
+    this.pending = false;
+    this.clear();
+    this.commands.dispatch(new Change { operation: "", target: "", number: 0, payload: "" });
+  }
+
+  discard(): void {
+    if (this.ticket == 0) {
+      this.finish();
+      this.message = "再送用の記録を消しました。確定済みの処理は取り消されません";
+    }
+  }
+
+  cancel(): void {
+    let phase = this.phase;
+    this.phase = "";
+    this.stop();
+    if (phase == "write") { this.unknown(); }
+    else { this.message = "準備を取り消しました。送信していません"; }
+  }
+
+  stop(): void {
+    this.http.cancel(this.ticket);
+    this.track(0);
+    if (this.phase == "write") {
+      this.message = "送信結果は未確認です。自動では再送しません";
+      this.review();
+    }
+    if (this.phase == "prepare") { this.message = "本人の再確認のため送信を中止しました"; }
+    this.phase = "";
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void {
+    this.stop();
+    this.results.dispatch(new Viewer { id: "" });
+    this.commands.dispatch(new Change { operation: "", target: "", number: 0, payload: "" });
+  }
+}

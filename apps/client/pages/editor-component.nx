@@ -1,0 +1,4 @@
+import { ProtectedComponent } from "./protected-component.nx";
+
+@Component({ selector: "page-editor", templateUrl: "./editor.html" })
+class EditorComponent {}

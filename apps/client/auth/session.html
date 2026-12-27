@@ -1,9 +1,16 @@
-<aside class="session" aria-label="試験用アカウント">
-  <div aria-live="polite">
-    <p class="session-state">{{ message }}</p>
-    @if (signedIn) { <strong class="session-name">{{ username }}</strong> }
-    <p class="session-result">{{ outcome }}</p>
-  </div>
+<nav class="session" aria-label="アカウント">
+  @if (signedIn) {
+    <a [routerLink]="EditorRoute">記事を書く</a>
+    <a [routerLink]="ManageRoute">更新・削除</a>
+    <a [routerLink]="SettingsRoute">設定</a>
+    <button class="session-name" type="button" (click)="profile()">{{ username }}</button>
+    <button type="button" (click)="logout()">ログアウト</button>
+  } @else {
+    @if (confirmed) { <a class="primary" [routerLink]="LoginRoute">ログイン・新規登録</a> }
+  }
+</nav>
+<div class="account">
+  <span class="session-state">{{ message }}</span>
   @if (ticket > 0) {
     @if (action != "") {
       <button type="button" (click)="cancelAction()">{{ label }}通信を取消</button>
@@ -11,16 +18,12 @@
       <button type="button" (click)="cancelRead()">照会取消</button>
     }
   } @else {
-    @if (confirmed) {
-      @if (signedIn) {
-        <button type="button" (click)="me()">利用者を照会</button>
-        <button type="button" (click)="refresh()">セッションを更新</button>
-        <button type="button" (click)="logout()">ログアウト</button>
-      } @else {
-        <a href="/api/auth/login/google">試験用ログイン</a>
-        <a class="resume" href="/register">登録を再開</a>
-      }
+    @if (signedIn) {
+      <button type="button" (click)="me()">利用者を照会</button>
+      <button type="button" (click)="refresh()">セッションを更新</button>
     }
-    <button type="button" (click)="reload()">状態を再確認</button>
+    <button type="button" id="recheck" (click)="reload()">状態を再確認</button>
   }
-</aside>
+</div>
+<button type="button" hidden id="public-view" (click)="publicView()">公開画面から再開</button>
+<button type="button" hidden id="resume-session" (click)="resume()">タブ復帰時の確認</button>

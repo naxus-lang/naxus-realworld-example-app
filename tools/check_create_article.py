@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 import boundaries
 from check_tags import Delay, MIME, hold, observe_abort
-from check_workspace import PROFILES, ROOT, build, copy_workspace
+from check_workspace import PROFILES, ROOT, build, copy_transport_fixture
 from tags_server import Gateway, gateway, native
 
 POST = "/api/articles"
@@ -359,7 +359,7 @@ def main():
     for profile in PROFILES:
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            copy_workspace(root, fixture=False)
+            copy_transport_fixture(root)
             if not args.native_only:
                 build(root, "client", profile)
             with native(root, profile) as port:

@@ -1,37 +1,67 @@
-<section class="editor edit">
-  <p>通信確認用です。更新・削除は保存されません。入力した項目だけを更新します。</p>
-  <label>記事の識別子（slug）<input id="editSlug" #slugInput [value]="slug" (input)="setSlug(slugInput.value)"></label>
-  <label>タイトル<input id="editTitle" #titleInput [value]="title" (input)="setTitle(titleInput.value)"></label>
-  <button type="button" (click)="omitTitle()">タイトルを維持</button>
-  <label>概要<input id="editDescription" #descriptionInput [value]="description" (input)="setDescription(descriptionInput.value)"></label>
-  <button type="button" (click)="omitDescription()">概要を維持</button>
-  <button type="button" (click)="clearDescription()">概要を消去</button>
-  <button type="button" (click)="emptyDescription()">概要を空文字に</button>
-  <label>本文<textarea id="editBody" #bodyInput [value]="body" (input)="setBody(bodyInput.value)"></textarea></label>
-  <button type="button" (click)="omitBody()">本文を維持</button>
-  <button type="button" (click)="emptyBody()">本文を空文字に</button>
-  <p class="changes">送信内容</p>
-  @if (titleMode == "value") { <p>タイトルを変更</p> }
-  @if (descriptionMode == "value") { <p>概要を変更</p> }
-  @if (descriptionMode == "null") { <p>概要を消去（null）</p> }
-  @if (bodyMode == "value") { <p>本文を変更</p> }
-  @if (ticket > 0) {
-    <button type="button" (click)="cancel()">送信取消</button>
+@if (error != "") {
+  <app-error [code]="error"></app-error>
+  <button type="button" (click)="latest()">再取得</button>
+} @else {
+  @if (reading) {
+    <p>編集権限と最新版を確認しています</p>
+    <button type="button" (click)="cancel()">取得を取り消す</button>
   } @else {
-    <button type="button" class="submit" (click)="update()">記事を更新</button>
-    <button type="button" class="remove" (click)="remove()">記事を削除</button>
+    <section class="editor edit">
+      <p>最新版を取得してから、変更する項目だけを入力してください。</p>
+      @if (initial == "") { <label>記事の識別子（slug）<input id="editSlug" [value]="slug" (valueChange)="setSlug($event)"></label> }
+      @if (ticket == 0) {
+        @if (retryable == false) { <button type="button" class="latest" (click)="latest()">最新版を取得</button> }
+      }
+      @if (version != "") { <p class="version">編集対象の版　{{ version }}</p> }
+      <p role="status">{{ message }}</p>
+      @if (updated) {
+        <article>
+          <p>取得した記事</p>
+          <p class="slug">{{ resultSlug }}</p>
+          <h2>{{ resultTitle }}</h2>
+          <p class="summary">{{ resultDescription }}</p>
+          <p class="body">{{ resultBody }}</p>
+          <button type="button" class="open-detail" (click)="detail()">記事を読む</button>
+        </article>
+      }
+      <h2 class="draft-heading">下書き</h2>
+      <label>タイトル<input id="editTitle" [value]="title" (valueChange)="setTitle($event)"></label>
+      <button type="button" (click)="omitTitle()">タイトルを維持</button>
+      <label>概要<input id="editDescription" [value]="description" (valueChange)="setDescription($event)"></label>
+      <button type="button" (click)="omitDescription()">概要を維持</button>
+      <button type="button" (click)="clearDescription()">概要を消去</button>
+      <button type="button" (click)="emptyDescription()">概要を空文字に</button>
+      <label>本文<textarea id="editBody" [value]="body" (valueChange)="setBody($event)"></textarea></label>
+      <button type="button" (click)="omitBody()">本文を維持</button>
+      <button type="button" (click)="emptyBody()">本文を空文字に</button>
+      <p class="changes">送信内容</p>
+      @if (titleMode == "value") { <p>タイトルを変更</p> }
+      @if (descriptionMode == "value") { <p>概要を変更</p> }
+      @if (descriptionMode == "null") { <p>概要を消去（null）</p> }
+      @if (bodyMode == "value") { <p>本文を変更</p> }
+      @if (ticket > 0) {
+        @if (checking) {
+          <button type="button" (click)="cancel()">照会取消</button>
+        } @else {
+          <button type="button" (click)="cancel()">送信取消</button>
+        }
+      } @else {
+        @if (retryable) {
+          @if (method == "DELETE") { <p>前回の操作は記事の削除です。</p> }
+          @if (method == "PUT") { <p>前回の操作は記事の更新です。</p> }
+          <p>再送には前回送信した内容を使います。現在の入力は送信しません。</p>
+          <button type="button" class="retry" (click)="retry()">同じ操作を再送</button>
+          <button type="button" class="discard" (click)="discard()">再送をやめて記録を消す</button>
+        } @else {
+          @if (version != "") {
+            <button type="button" class="submit" (click)="update()">記事を更新</button>
+            <button type="button" class="remove" (click)="remove()">記事を削除</button>
+          }
+        }
+      }
+      @for (issue of issues; track issue.position) {
+        <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
+      }
+    </section>
   }
-  <p role="status">{{ message }}</p>
-  @for (issue of issues; track issue.position) {
-    <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
-  }
-  @if (updated) {
-    <article>
-      <p>直近の更新応答</p>
-      <p class="slug">{{ resultSlug }}</p>
-      <h2>{{ resultTitle }}</h2>
-      <p class="summary">{{ resultDescription }}</p>
-      <p class="body">{{ resultBody }}</p>
-    </article>
-  }
-</section>
+}

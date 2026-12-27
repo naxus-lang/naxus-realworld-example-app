@@ -1,0 +1,1 @@
+struct Review { resolved: boolean; slug: string; }

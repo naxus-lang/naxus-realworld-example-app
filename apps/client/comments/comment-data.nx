@@ -1,0 +1,9 @@
+import { AuthorDto } from "contracts/author-dto";
+
+struct CommentData {
+  id: int;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  author: AuthorDto;
+}

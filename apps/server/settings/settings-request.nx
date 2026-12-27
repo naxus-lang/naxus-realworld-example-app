@@ -1,0 +1,5 @@
+import { SettingsInput } from "./settings-input.nx";
+
+struct SettingsRequest {
+  user: SettingsInput;
+}

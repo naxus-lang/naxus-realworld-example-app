@@ -1,0 +1,30 @@
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { SettingsForm } from "./settings-form.nx";
+
+@State()
+class SettingsState {
+  private name: string = "";
+  private email: string = "";
+  private bio: string = "";
+  private image: string = "";
+  private bioMode: string = "";
+  private imageMode: string = "";
+
+  @Action(SettingsForm)
+  edit(value: SettingsForm): void {
+    this.name = value.username;
+    this.email = value.email;
+    this.bio = value.bio;
+    this.image = value.image;
+    this.bioMode = value.bioMode;
+    this.imageMode = value.imageMode;
+  }
+
+  @Selector()
+  draft(): SettingsForm {
+    return new SettingsForm { username: this.name, email: this.email, bio: this.bio, image: this.image,
+      bioMode: this.bioMode, imageMode: this.imageMode };
+  }
+}

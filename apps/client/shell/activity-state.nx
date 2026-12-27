@@ -1,0 +1,31 @@
+import { State } from "@naxus/store/state";
+import { Action } from "@naxus/store/action";
+import { Selector } from "@naxus/store/selector";
+import { TrafficChange } from "./traffic-change.nx";
+import { Notice } from "./notice.nx";
+
+@State()
+class ActivityState {
+  private active: int = 0;
+  private text: string = "";
+
+  @Action(TrafficChange)
+  change(action: TrafficChange): void {
+    if (action.previous == 0) {
+      if (action.next > 0) { this.active = this.active + 1; }
+    } else {
+      if (action.next == 0) {
+        if (this.active > 0) { this.active = this.active - 1; }
+      }
+    }
+  }
+
+  @Action(Notice)
+  notify(action: Notice): void { this.text = action.message; }
+
+  @Selector()
+  count(): int { return this.active; }
+
+  @Selector()
+  message(): string { return this.text; }
+}

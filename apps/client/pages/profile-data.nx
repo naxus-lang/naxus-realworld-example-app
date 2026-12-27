@@ -1,0 +1,2 @@
+import { AuthorDto } from "contracts/author-dto";
+struct ProfileData { profile: AuthorDto; }

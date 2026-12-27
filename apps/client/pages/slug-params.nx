@@ -1,0 +1,1 @@
+struct SlugParams { slug: string; }

@@ -1,0 +1,32 @@
+import { ProfileSql } from "../profiles/profile-sql.nx";
+
+class CommentSql {
+  constructor(private profiles: ProfileSql) {}
+
+  fields(): string {
+    return 'json_build_object($$id$$,c.id,$$body$$,c.body,$$createdAt$$,to_char(c."createdAt",$$YYYY-MM-DD"T"HH24:MI:SS.MS"Z"$$),' +
+      '$$updatedAt$$,to_char(c."updatedAt",$$YYYY-MM-DD"T"HH24:MI:SS.MS"Z"$$),$$author$$,' + this.profiles.author() + ')';
+  }
+
+  read(viewer: string): string {
+    return 'SELECT json_build_object($$comments$$,coalesce(json_agg(' + this.fields() +
+      ' ORDER BY c."createdAt" DESC,c.id DESC),$$[]$$::json))::text AS result ' +
+      'FROM realworld."Article" a JOIN realworld."Comment" c ON c."articleId"=a.id ' +
+      'JOIN realworld."User" u ON u.id=c."userId" LEFT JOIN (' + viewer + ') viewer ON true WHERE a.slug=$2';
+  }
+
+  change(fresh: string, op: string): string {
+    if (op == "comment.delete") {
+      return fresh + ',changed AS (DELETE FROM realworld."Comment" c USING fresh x,realworld."Article" a ' +
+        'WHERE a.slug=x.slug AND c."articleId"=a.id AND c.id=x.comment_id AND c."userId"=x.id RETURNING c."publicId") ' +
+        'UPDATE realworld."IdempotencyRecord" r SET "resultKind"=$$deleted$$,target=c."publicId",' +
+        '"httpStatus"=204,"responseVersion"=1,"responseBody"=NULL FROM changed c CROSS JOIN fresh q';
+    }
+    return fresh + ',changed AS (INSERT INTO realworld."Comment" ("publicId","articleId","userId",body,"updatedAt") ' +
+      'SELECT gen_random_uuid()::text,a.id,x.id,x.j->>$$body$$,transaction_timestamp() FROM fresh x ' +
+      'JOIN realworld."Article" a ON a.slug=x.slug RETURNING *) UPDATE realworld."IdempotencyRecord" r ' +
+      'SET "resultKind"=$$comment$$,target=c."publicId","httpStatus"=200,"responseVersion"=1,' +
+      '"responseBody"=json_build_object($$comment$$,' + this.fields() + ')::text FROM changed c ' +
+      'JOIN realworld."User" u ON u.id=c."userId" CROSS JOIN viewer CROSS JOIN fresh q';
+  }
+}

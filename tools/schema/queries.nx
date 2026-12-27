@@ -1,0 +1,65 @@
+import { PgData } from '@naxus/orm/pg-data';
+import { PgSync } from '@naxus/orm/pg-sync';
+import { PgColumn } from '@naxus/orm/pg-column';
+import { PgCell } from '@naxus/orm/pg-cell';
+import { PgStatement } from '@naxus/orm/pg-statement';
+import { ArticleQuery } from './generated/article-query.nx';
+import { FavoriteQuery } from './generated/favorite-query.nx';
+import { FollowQuery } from './generated/follow-query.nx';
+import { ArticlePage } from './generated/article-page.nx';
+import { FollowNames } from './generated/follow-names.nx';
+
+class App {
+  run() {
+    let articles = new ArticleQuery { returning: 1 };
+    let favorites = new FavoriteQuery { returning: 0 };
+    let follows = new FollowQuery { returning: 0 };
+    let page = new ArticlePage { index: 0 };
+    let names = new FollowNames { index: 0 };
+    let db = new PgSync { info: "host=/private/naxus-test-socket dbname=postgres user=postgres application_name=nx_schema_queries" };
+    let reader = new PgSync { info: "host=/private/naxus-test-socket dbname=postgres user=reader application_name=nx_schema_queries" };
+
+    let save = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {}, cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    let favorite = favorites.createInsert(2, 1);
+    favorites.ignore_userId__articleId(save, favorite);
+    favorites.ignore_userId__articleId(save, favorite);
+    let follow = follows.createInsert(1, 2);
+    follows.ignore_followerId__followingId(save, follow);
+    let draft = articles.createInsert("second", "新規", "本文", 2);
+    let tags = new List<string> {};
+    tags.add("a,b");
+    tags.add("日本語");
+    tags.add("a,b");
+    let post = articles.setInsert_tags(draft, tags);
+    let query = articles.insert(save, post);
+    if (query.contains("本文")) { return 1.0; }
+    if (db.run(save, "", false) != "committed") { return 2.0; }
+    let result = articles.read(save, 0);
+    if (result.description__null == false) { return 3.0; }
+    if (result.tags__null) { return 4.0; }
+    if (result.tags.length() != 3) { return 5.0; }
+    if (result.tags[1] != "日本語") { return 6.0; }
+    if (result.id != 2) { return 7.0; }
+    console.log(query);
+
+    let list = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {}, cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    page.bind(list, 2, 0);
+    if (reader.run(list, page.schema(), false) != "committed") { return 8.0; }
+    if (list.rows() != 3) { return 9.0; }
+    if (page.parentEnd(list, 0) != 2) { return 10.0; }
+    if (page.parentEnd(list, 2) != 3) { return 11.0; }
+    if (page.read(list, 0).slug != "first") { return 12.0; }
+    if (page.read(list, 1).message != "two") { return 13.0; }
+    if (page.read(list, 2).slug != "second") { return 14.0; }
+    if (page.read(list, 2).message__null == false) { return 15.0; }
+
+    let edges = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {}, cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    names.bind(edges);
+    if (reader.run(edges, names.schema(), false) != "committed") { return 16.0; }
+    if (edges.rows() != 1) { return 17.0; }
+    let pair = names.next(edges);
+    if (pair.source != "alice") { return 18.0; }
+    if (pair.target != "bob") { return 19.0; }
+    return 0.0;
+  }
+}

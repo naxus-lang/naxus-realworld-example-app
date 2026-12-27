@@ -1,0 +1,46 @@
+import { PgData } from '@naxus/orm/pg-data';
+import { PgSync } from '@naxus/orm/pg-sync';
+import { PgColumn } from '@naxus/orm/pg-column';
+import { PgCell } from '@naxus/orm/pg-cell';
+import { PgStatement } from '@naxus/orm/pg-statement';
+import { ArticleQuery } from './generated/article-query.nx';
+import { IdempotencyRecordQuery } from './generated/idempotency-record-query.nx';
+
+// Isolated ORM fixture. The test supplies the socket and database in the environment.
+class App {
+  run() {
+    let db = new PgSync { info: "host=/private/naxus-test-socket user=writer application_name=nx_versioned" };
+    let articles = new ArticleQuery { returning: 1 };
+    let records = new IdempotencyRecordQuery { returning: 0 };
+    let save = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {}, cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    let row = records.createInsert(1, "article.create", "K1", "articles", "test-digest",
+      "2026-12-27 00:00:00.123", "2026-12-28 00:00:00.123", "2027-01-03 00:00:00.123");
+    records.ignore_actorId__operation__requestKey(save, row);
+    records.ignore_actorId__operation__requestKey(save, row);
+    let result = records.setUpdate_resultKind(records.createUpdate(), "article");
+    let status = records.setUpdate_httpStatus(result, 201);
+    let format = records.setUpdate_responseVersion(status, 1);
+    let body = records.setUpdate_responseBody(format, '{"slug":"orm","version":1}');
+    records.update_actorId__operation__requestKey(save, body, 1, "article.create", "K1");
+    let post = articles.createInsert("orm", "title", "本文", 1);
+    if (post.version__present) { return 1.0; }
+    articles.insert(save, post);
+    if (db.run(save, "", false) != "committed") { return 2.0; }
+    let article = articles.read(save, 0);
+    if (article.version != 1) { return 3.0; }
+    if (article.id != 4) { return 4.0; }
+
+    let read = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {}, cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    let query = records.select_actorId__operation__requestKey(read, 1, "article.create", "K1");
+    if (query.contains("K1")) { return 5.0; }
+    if (db.run(read, "", false) != "committed") { return 6.0; }
+    if (read.rows() != 1) { return 7.0; }
+    let saved = records.read(read, 0);
+    if (saved.responseBody__null) { return 8.0; }
+    if (saved.responseBody != '{"slug":"orm","version":1}') { return 9.0; }
+    if (saved.httpStatus != 201) { return 10.0; }
+    if (saved.responseVersion != 1) { return 11.0; }
+    console.log(query);
+    return 0.0;
+  }
+}

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from check_create_article import CALLBACK, SESSION, fetch, wire
 from check_edit_article import run_checks
 from check_tags import Delay, MIME, observe_abort
-from check_workspace import PROFILES, ROOT, copy_workspace
+from check_workspace import PROFILES, ROOT, copy_transport_fixture
 from tags_server import Gateway, gateway, native
 
 LOGIN = "/api/auth/login/google"
@@ -132,7 +132,7 @@ def scoped_cases(cases):
     # or rely on a browser accepting Secure cookies over loopback HTTP.
     with TemporaryDirectory() as folder:
         root = Path(folder).resolve()
-        copy_workspace(root, fixture=False)
+        copy_transport_fixture(root)
         config = root / "apps/server/auth/session-cookies.nx"
         source = config.read_text()
         assert source.count('domain: ""') == source.count("secure: false") == 1
@@ -146,6 +146,15 @@ def scoped_cases(cases):
 class AuthGateway(Gateway):
     delayed_write = LOGOUT
     accepted = 200
+
+    def do_GET(self):
+        # 4c8d0dc served its denial notice from the fixture gateway.
+        # The current application handles this route in LoginComponent.
+        if self.path.partition("?")[0] == "/login":
+            notice = '<p role="alert">ログインは完了しませんでした。</p>'.encode()
+            host = b'<main id="app">'
+            return self.reply(200, "text/html; charset=utf-8", self.server.index.replace(host, notice + host))
+        super().do_GET()
 
     def verify_write(self, data):
         if self.path == LOGOUT:

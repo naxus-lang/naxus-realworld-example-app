@@ -1,0 +1,2 @@
+import { SettingsPatch } from "./settings-patch.nx";
+struct SettingsRequest { user: SettingsPatch; }

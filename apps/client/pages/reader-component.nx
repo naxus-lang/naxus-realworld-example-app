@@ -1,0 +1,174 @@
+import { CommentsComponent } from "../comments/comments-component.nx";
+import { ProfileRoute } from "./profile-route.nx";
+import { UsernameParams } from "./username-params.nx";
+import { SettingsRoute } from "./settings-route.nx";
+import { LoginRoute } from "./login-route.nx";
+import { PathPart } from "../shell/path-part.nx";
+import { Change } from "../changes/change.nx";
+import { ChangeState } from "../changes/change-state.nx";
+import { ResultState } from "../changes/result-state.nx";
+import { ArticlesComponent } from "../articles/articles-component.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { HttpClient } from "@naxus/browser/http-client";
+import { VersionedArticleDto } from "contracts/versioned-article-dto";
+import { ProfileData } from "./profile-data.nx";
+import { SessionState } from "../shell/session-state.nx";
+import { ErrorComponent } from "./error-component.nx";
+import { Router } from "@naxus/router/router";
+import { UpdateRoute } from "./update-route.nx";
+import { SlugParams } from "./slug-params.nx";
+
+@Component({ selector: "app-reader", templateUrl: "./reader.html" })
+class ReaderComponent {
+  @Input({ required: true })
+  kind: string;
+  @Input({ required: true })
+  target: string;
+  title: string = "";
+  text: string = "";
+  author: string = "";
+  favorites: int = 0;
+  selected: boolean = false;
+  ticket: int = 0;
+  error: string = "";
+  initialRead: boolean = true;
+  waiting: boolean = false;
+  member: boolean = false;
+
+  name: string = "";
+  image: string = "";
+  following: boolean = false;
+  tags: string = "";
+  summary: string = "";
+  created: string = "";
+  available: boolean = false;
+  baseline: int = 0;
+
+  constructor(private commands: Store<ChangeState>, private results: Store<ResultState>, private paths: PathPart, private activity: Store<ActivityState>, private http: HttpClient, private router: Router, private session: Store<SessionState>) {}
+
+  onInit(): void {
+    this.baseline = this.results.snapshot(ResultState.sequence);
+    this.results.select(ResultState.sequence).subscribe(this, n => this.updated(n));
+    this.session.select(SessionState.generation).subscribe(this, n => this.changed(n));
+  }
+
+  updated(n: int): void {
+    if (n > this.baseline) {
+      let op = this.results.snapshot(ResultState.operation);
+      if (op != "comment") { if (op != "remove") { this.load(); } }
+    }
+  }
+
+  profile(): void {
+    if (this.paths.allowed(this.author)) {
+      this.router.navigate<ProfileRoute>(new UsernameParams { username: this.author });
+    }
+  }
+
+  favorite(): void {
+    let op = "favorite";
+    if (this.selected) { op = "unfavorite"; }
+    this.commands.dispatch(new Change { operation: op, target: this.target, number: 0, payload: "" });
+  }
+
+  follow(): void {
+    let op = "follow";
+    if (this.following) { op = "unfollow"; }
+    this.commands.dispatch(new Change { operation: op, target: this.author, number: 0, payload: "" });
+  }
+
+  changed(n: int): void {
+    let phase = this.session.snapshot(SessionState.status);
+    this.name = this.session.snapshot(SessionState.name);
+    this.member = false;
+
+    if (this.initialRead) {
+      this.initialRead = false;
+      this.load();
+    } else {
+      if (n > 1) { this.load(); }
+      else {
+        if (phase == "member") {
+          if (this.session.snapshot(SessionState.resumed)) { this.load(); }
+          else { this.member = true; }
+        }
+      }
+    }
+  }
+
+  edit(): void { this.router.navigate<UpdateRoute>(new SlugParams { slug: this.target }); }
+
+  load(): void {
+    this.http.cancel(this.ticket);
+    this.error = "";
+    let path = "/api/articles/";
+    if (this.kind == "profile") { path = "/api/profiles/"; }
+    // Keep the public detail and its child list alive during a viewer read.
+    this.waiting = true;
+    if (this.available) { this.waiting = false; }
+    this.member = false;
+    this.track(this.http.request("GET", path + this.http.segment(this.target), "", this.loaded));
+    if (this.ticket == 0) { this.error = "network"; this.waiting = false; }
+  }
+
+  loaded(): void {
+    let valid = this.read();
+    this.waiting = false;
+    if (valid == 1) {
+      this.available = true;
+      if (this.session.snapshot(SessionState.status) == "member") { this.member = true; }
+    }
+    if (this.error == "404") { this.available = false; }
+    this.track(0);
+  }
+
+  read(): int {
+    let status = this.http.status(this.ticket);
+    this.error = "network";
+    if (status == 401) { this.error = "401"; return 0; }
+    if (status == 403) { this.error = "403"; return 0; }
+    if (status == 404) { this.error = "404"; return 0; }
+    if (status != 200) { return 0; }
+    if (this.http.contentType(this.ticket) != "application/json") { return 0; }
+    let raw = this.http.body(this.ticket);
+    if (this.kind == "profile") {
+      let person = Json.decodeStrict<ProfileData>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (person.profile.username != this.target) { return 0; }
+      this.title = person.profile.username;
+      this.text = person.profile.bio.text;
+      this.author = person.profile.username;
+      this.following = person.profile.following;
+      this.image = person.profile.image.text;
+    } else {
+      let data = Json.decodeStrict<VersionedArticleDto>(raw);
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (data.article.slug != this.target) { return 0; }
+      if (data.version < 1) { return 0; }
+      if (data.article.favoritesCount < 0) { return 0; }
+      this.title = data.article.title;
+      this.author = data.article.author.username;
+      this.following = data.article.author.following;
+      this.created = data.article.createdAt;
+      this.summary = data.article.description.text;
+      this.tags = "";
+      for (let i = 0; i < data.article.tagList.length(); i = i + 1) {
+        this.tags = this.tags + " #" + data.article.tagList[i];
+      }
+      this.text = data.article.body;
+      this.favorites = data.article.favoritesCount;
+      this.selected = data.article.favorited;
+    }
+    this.error = "";
+    return 1;
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void { this.track(0); }
+}

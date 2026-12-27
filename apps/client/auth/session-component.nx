@@ -1,3 +1,19 @@
+import { ErrorText } from "../i18n/error-text.nx";
+import { PathPart } from "../shell/path-part.nx";
+import { Router } from "@naxus/router/router";
+import { ProfileRoute } from "../pages/profile-route.nx";
+import { UsernameParams } from "../pages/username-params.nx";
+import { SettingsRoute } from "../pages/settings-route.nx";
+import { LoginRoute } from "../pages/login-route.nx";
+import { EditorRoute } from "../pages/editor-route.nx";
+import { ManageRoute } from "../pages/manage-route.nx";
+import { SessionState } from "../shell/session-state.nx";
+import { Account } from "../shell/account.nx";
+import { CheckState } from "../shell/check-state.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { Notice } from "../shell/notice.nx";
 import { HttpClient } from "@naxus/browser/http-client";
 import { AnonymousSessionDto } from "contracts/anonymous-session-dto";
 import { SessionDto } from "contracts/session-dto";
@@ -12,15 +28,55 @@ class SessionComponent {
   action: string = "";
   label: string = "";
   inspectedName: string = "";
+  resumed: boolean = false;
   confirmed: boolean = false;
   signedIn: boolean = false;
   username: string = "";
   message: string = "";
   outcome: string = "";
 
-  constructor(private http: HttpClient) {}
+  constructor(private errorText: ErrorText, private paths: PathPart, private session: Store<SessionState>, private checks: Store<CheckState>, private router: Router, private activity: Store<ActivityState>, private http: HttpClient) {}
 
-  onInit(): void { this.reload(); }
+  onInit(): void {
+    this.checks.select(CheckState.sequence).subscribe(this, n => this.requested(n));
+  }
+
+  requested(n: int): void {
+    // A pre-registration read cannot settle a post-registration check.
+    if (this.action == "") {
+      if (this.ticket > 0) { this.http.cancel(this.ticket); this.track(0); }
+      this.reload();
+    }
+  }
+
+  // A successful attachment resumes an anonymous projection. A repaired
+  // mount has already issued its reads with the browser's own credentials.
+  publicView(): void { this.resumed = true; }
+
+  resume(): void {
+    this.resumed = true;
+    this.requested(0);
+  }
+
+  profile(): void {
+    if (this.paths.allowed(this.username)) {
+      this.router.navigate<ProfileRoute>(new UsernameParams { username: this.username });
+    } else {
+      this.activity.dispatch(new Notice { message: "このユーザー名は URL に使用できません" });
+    }
+  }
+
+  publish(): void {
+    let phase = "unknown";
+    if (this.confirmed) { phase = "guest"; }
+    if (this.signedIn) { phase = "member"; }
+    this.session.dispatch(new Account { status: phase, name: this.username, resumed: this.resumed });
+    this.resumed = false;
+    if (this.outcome != "") {
+      this.activity.dispatch(new Notice { message: this.outcome });
+      this.outcome = "";
+    }
+  }
 
   forget(): void {
     this.confirmed = false;
@@ -33,10 +89,11 @@ class SessionComponent {
       this.forget();
       this.action = "";
       this.message = "ログイン状態を確認中";
-      this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.loaded);
+      this.track(this.http.request("GET", "/api/auth/check-session", "", this.loaded));
       if (this.ticket == 0) {
         this.inspectedName = "";
         this.message = "ログイン状態は未確認です";
+        this.publish();
       }
     }
   }
@@ -53,7 +110,8 @@ class SessionComponent {
       }
       this.inspectedName = "";
     }
-    this.ticket = 0;
+    this.track(0);
+    this.publish();
   }
 
   read(): int {
@@ -94,13 +152,14 @@ class SessionComponent {
       if (this.signedIn) {
         this.forget();
         this.action = action;
+        if (action == "logout") { this.session.dispatch(new Account { status: "waiting", name: "", resumed: false }); }
         this.label = label;
         this.message = label + "中";
         this.outcome = "";
         if (action == "me") {
-          this.ticket = this.http.request("GET", "/api/auth/me", "", this.finished);
+          this.track(this.http.request("GET", "/api/auth/me", "", this.finished));
         } else {
-          this.ticket = this.http.write("POST", "/api/auth/" + action, "{}", this.finished);
+          this.track(this.http.write("POST", "/api/auth/" + action, "{}", this.finished));
         }
         if (this.ticket == 0) {
           this.outcome = label + "要求を送信できませんでした";
@@ -112,7 +171,7 @@ class SessionComponent {
 
   finished(): void {
     this.inspect();
-    this.ticket = 0;
+    this.track(0);
     this.reload();
   }
 
@@ -142,7 +201,7 @@ class SessionComponent {
           if (failure.errorCode != "UNAUTHORIZED") { return 0; }
         }
       }
-      this.outcome = prefix + " " + this.label + "に失敗しました " + failure.errorCode;
+      this.outcome = prefix + " " + this.label + "に失敗しました " + this.errorText.describe(failure.errorCode);
       return 0;
     }
     if (status != 200) { return 0; }
@@ -172,7 +231,7 @@ class SessionComponent {
     if (this.action != "") {
       if (this.ticket > 0) {
         this.http.cancel(this.ticket);
-        this.ticket = 0;
+        this.track(0);
         this.outcome = "通信を取り消しました。" + this.label + "結果は未確認です";
         this.reload();
       }
@@ -183,10 +242,18 @@ class SessionComponent {
     if (this.action == "") {
       if (this.ticket > 0) {
         this.http.cancel(this.ticket);
-        this.ticket = 0;
+        this.track(0);
         this.inspectedName = "";
         this.message = "照会を取り消しました。ログイン状態は未確認です";
+        this.publish();
       }
     }
   }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void { this.track(0); }
 }

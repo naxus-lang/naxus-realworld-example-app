@@ -24,6 +24,7 @@ PUBLIC = {
     "contracts/update-article-request": "UpdateArticleRequest",
     "contracts/create-article-dto": "CreateArticleDto",
     "contracts/create-article-request": "CreateArticleRequest",
+    "contracts/versioned-article-dto": "VersionedArticleDto",
     "contracts/single-article-dto": "SingleArticleDto",
     "contracts/author-dto": "AuthorDto",
     "contracts/article-dto": "ArticleDto",
@@ -37,13 +38,25 @@ PUBLIC = {
 
 SDK = {
     "client": {
+        "@naxus/store/state": "State",
+        "@naxus/store/action": "Action",
+        "@naxus/store/selector": "Selector",
+        "@naxus/store/store": "Store",
+        "@naxus/router/activated-route": "ActivatedRoute",
         "@naxus/router/router": "Router",
         "@naxus/router/route": "Route",
         "@naxus/router/routes": "Routes",
         "@naxus/browser/browser-application": "BrowserApplication",
+        "@naxus/browser/session-storage": "SessionStorage",
         "@naxus/browser/http-client": "HttpClient",
     },
     "server": {
+        "@naxus/orm/async/pg-async": "PgAsync",
+        "@naxus/orm/pg-data": "PgData",
+        "@naxus/orm/pg-sql": "PgSql",
+        "@naxus/orm/pg-column": "PgColumn",
+        "@naxus/orm/pg-cell": "PgCell",
+        "@naxus/orm/pg-statement": "PgStatement",
         "@naxus/app/application": "Application",
         "@naxus/http/cookie-options": "CookieOptions",
         "@naxus/http/controller": "Controller",

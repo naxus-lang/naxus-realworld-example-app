@@ -1,0 +1,30 @@
+import { PgSync } from "@naxus/orm/pg-sync";
+import { PgData } from "@naxus/orm/pg-data";
+import { PgStatement } from "@naxus/orm/pg-statement";
+import { PgColumn } from "@naxus/orm/pg-column";
+import { PgCell } from "@naxus/orm/pg-cell";
+
+// One bounded maintenance batch. Repeat periodically, even without traffic.
+// A request in progress owns its key. Leave that row for the next pass.
+class App {
+  run() {
+    let db = new PgSync { info: "service=realworld_writer application_name=rw_prune" };
+    let data = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {},
+      cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    data.command('DELETE FROM realworld."IdempotencyRecord" WHERE ctid IN ' +
+      '(SELECT ctid FROM realworld."IdempotencyRecord" WHERE "keyExpiresAt"<=statement_timestamp() ' +
+      'ORDER BY "keyExpiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED)');
+    data.command('UPDATE realworld."IdempotencyRecord" SET "responseBody"=NULL WHERE ctid IN ' +
+      '(SELECT ctid FROM realworld."IdempotencyRecord" WHERE "resultExpiresAt"<=statement_timestamp() ' +
+      'AND "responseBody" IS NOT NULL ORDER BY "resultExpiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED)');
+    if (db.run(data, "", false) != "committed") { return 1.0; }
+    let sessions = new PgSync { info: "service=realworld_auth application_name=rw_prune_sessions" };
+    let expired = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {},
+      cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    expired.command('DELETE FROM realworld."RefreshToken" WHERE id IN ' +
+      '(SELECT id FROM realworld."RefreshToken" WHERE "expiresAt"<=statement_timestamp() ' +
+      'ORDER BY "expiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED)');
+    if (sessions.run(expired, "", false) != "committed") { return 1.0; }
+    return 0.0;
+  }
+}

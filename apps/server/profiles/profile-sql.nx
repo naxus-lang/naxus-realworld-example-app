@@ -1,0 +1,14 @@
+// Use the same public projection in GET and in the stored follow result.
+class ProfileSql {
+  author(): string {
+    return 'json_build_object($$username$$,u.username,$$bio$$,u.bio,$$image$$,u.image,' +
+      '$$following$$,EXISTS(SELECT FROM realworld."Follow" f WHERE f."followerId"=viewer.id AND f."followingId"=u.id))';
+  }
+
+  profile(): string { return 'json_build_object($$profile$$,' + this.author() + ')::text'; }
+
+  read(viewer: string): string {
+    return 'SELECT CASE WHEN u.id IS NULL THEN $$no-user$$ ELSE ' + this.profile() + ' END AS result ' +
+      'FROM (SELECT 1) base LEFT JOIN realworld."User" u ON u.username=$2 LEFT JOIN (' + viewer + ') viewer ON true';
+  }
+}

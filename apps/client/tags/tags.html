@@ -2,7 +2,7 @@
   <p role="status">{{ message }}</p>
   <ul>
     @for (tag of rows; track tag.position) {
-      <li>{{ tag.label }}</li>
+      <li><button type="button" class="topic" (click)="choose(tag.label)">{{ tag.label }}</button></li>
     }
   </ul>
   <button type="button" (click)="reload()">再取得</button>

@@ -1,0 +1,17 @@
+CREATE TABLE "realworld"."IdempotencyRecord" ();
+ALTER TABLE "realworld"."Article" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "actorId" integer NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "operation" text NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "requestKey" text NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "target" text NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "inputDigest" text NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "createdAt" timestamp(3) NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "resultExpiresAt" timestamp(3) NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "keyExpiresAt" timestamp(3) NOT NULL;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "resultKind" text;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "httpStatus" integer;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "responseVersion" integer;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD COLUMN "responseBody" text;
+ALTER TABLE "realworld"."IdempotencyRecord" ADD CONSTRAINT "IdempotencyRecord_pkey" PRIMARY KEY ("actorId", "operation", "requestKey");
+CREATE INDEX "IdempotencyRecord_resultExpiresAt_idx" ON "realworld"."IdempotencyRecord" ("resultExpiresAt");
+CREATE INDEX "IdempotencyRecord_keyExpiresAt_idx" ON "realworld"."IdempotencyRecord" ("keyExpiresAt");

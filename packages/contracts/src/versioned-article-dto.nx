@@ -1,0 +1,6 @@
+import { ArticleDto } from "./article-dto.nx";
+
+struct VersionedArticleDto {
+  version: int;
+  article: ArticleDto;
+}

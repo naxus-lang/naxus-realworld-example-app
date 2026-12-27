@@ -1,0 +1,47 @@
+import { Controller } from "@naxus/http/controller";
+import { Get } from "@naxus/http/get";
+import { Put } from "@naxus/http/put";
+import { HttpRequest } from "@naxus/http/http-request";
+import { ArticleWrite } from "../article-write.nx";
+import { ArticleStore } from "../articles/article-store.nx";
+import { ArticleSql } from "../articles/article-sql.nx";
+import { Commands } from "../commands.nx";
+import { SettingsRequest } from "./settings-request.nx";
+import { SettingsSql } from "./settings-sql.nx";
+import { Mailbox } from "./mailbox.nx";
+import { ErrorCode } from "error-code/error-code";
+
+@Controller("/api")
+class SettingsController {
+  constructor(private store: ArticleStore, private write: ArticleWrite, private commands: Commands,
+              private sql: SettingsSql, private articles: ArticleSql, private mailbox: Mailbox, private codes: ErrorCode) {}
+
+  @Get("/user")
+  current(req: HttpRequest) {
+    let value = this.store.read(this.write.actor(), "", this.sql.read(this.articles.viewer()));
+    return this.write.response(value, 200.0);
+  }
+
+  @Put("/user")
+  update(req: HttpRequest) {
+    let status = this.write.check(req);
+    if (status != 0) { return this.write.reject(req, status); }
+    let input = Json.decodePatch<SettingsRequest>(req.body);
+    let path = Json.peekDecodeError();
+    if (path == "user.email") { return this.commands.invalid(path, this.codes.emailInvalid()); }
+    if (path == "user.username") { return this.commands.invalid(path, this.codes.usernameRequired()); }
+    if (path != "") { return this.commands.invalid(path, "Invalid settings"); }
+    let user = input.user;
+    if (Json.inputState(user, "username") != "omit") {
+      let name = user.username;
+      if (name == null) { return this.commands.invalid("user.username", this.codes.usernameRequired()); }
+      if (name.length() < 3) { return this.commands.invalid("user.username", this.codes.usernameTooShort()); }
+    }
+    if (Json.inputState(user, "email") != "omit") {
+      let email = user.email;
+      if (email == null) { return this.commands.invalid("user.email", this.codes.emailInvalid()); }
+      if (this.mailbox.valid(email) == false) { return this.commands.invalid("user.email", this.codes.emailInvalid()); }
+    }
+    return this.commands.submit(req, "settings.update", "", "0", req.body);
+  }
+}

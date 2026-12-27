@@ -1,0 +1,51 @@
+import { ArticleSql } from "./articles/article-sql.nx";
+import { ProfileSql } from "./profiles/profile-sql.nx";
+
+// Serialize changes to the same target before taking the mutation snapshot.
+// In particular, two different users can favorite the same article at once.
+// The subsequent projection must see this transaction's INSERT or DELETE.
+class Relations {
+  constructor(private articles: ArticleSql, private profiles: ProfileSql) {}
+
+  bind(fresh: string, favorite: boolean): string {
+    let select = 'SELECT u."publicId" ref FROM realworld."User" u JOIN fresh x ON u.username=x.slug FOR NO KEY UPDATE OF u';
+    if (favorite) {
+      select = 'SELECT a.id::text ref FROM realworld."Article" a JOIN fresh x ON a.slug=x.slug FOR NO KEY UPDATE OF a';
+    }
+    return fresh + ', chosen AS (' + select + ') UPDATE realworld."IdempotencyRecord" r SET target=c.ref ' +
+      'FROM chosen c CROSS JOIN fresh q WHERE ' + this.articles.match();
+  }
+
+  change(fresh: string, op: string, favorite: boolean): string {
+    let pair = 'SELECT x.id actor,u.id other FROM fresh x JOIN realworld."User" u ON u."publicId"=nullif(x.target,$$$$)';
+    let table = 'realworld."Follow"';
+    let actor = '"followerId"';
+    let other = '"followingId"';
+    if (favorite) {
+      pair = 'SELECT x.id actor,a.id other FROM fresh x JOIN realworld."Article" a ON a.id=nullif(x.target,$$$$)::int';
+      table = 'realworld."Favorite"';
+      actor = '"userId"';
+      other = '"articleId"';
+    }
+    let add = false;
+    if (op == "favorite.add") { add = true; }
+    if (op == "follow.add") { add = true; }
+    if (add) {
+      return fresh + 'INSERT INTO ' + table + ' (' + actor + ',' + other + ') ' + pair +
+        ' ON CONFLICT (' + actor + ',' + other + ') DO NOTHING';
+    }
+    return fresh + 'DELETE FROM ' + table + ' t USING (' + pair + ') p WHERE t.' + actor + '=p.actor AND t.' + other + '=p.other';
+  }
+
+  save(fresh: string, favorite: boolean): string {
+    let fields = '"resultKind"=$$profile$$,"responseBody"=' + this.profiles.profile();
+    let tables = 'JOIN realworld."User" u ON u."publicId"=nullif(q.target,$$$$) AND u.username=q.slug ';
+    if (favorite) {
+      fields = '"resultKind"=$$article$$,"responseBody"=' + this.articles.single();
+      tables = 'JOIN realworld."Article" a ON a.id=nullif(q.target,$$$$)::int AND a.slug=q.slug ' +
+        'JOIN realworld."User" u ON u.id=a."userId" ';
+    }
+    return fresh + 'UPDATE realworld."IdempotencyRecord" r SET "responseVersion"=1,"httpStatus"=200,' + fields +
+      ' FROM fresh q ' + tables + 'CROSS JOIN viewer WHERE ' + this.articles.match();
+  }
+}

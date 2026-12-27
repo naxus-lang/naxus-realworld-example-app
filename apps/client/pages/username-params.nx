@@ -1,0 +1,1 @@
+struct UsernameParams { username: string; }

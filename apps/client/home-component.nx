@@ -1,29 +1,26 @@
-import { SessionComponent } from "./auth/session-component.nx";
-import { FavoriteArticleComponent } from "./favorite-article/favorite-article-component.nx";
-import { EditArticleComponent } from "./edit-article/edit-article-component.nx";
-import { CreateArticleComponent } from "./create-article/create-article-component.nx";
+import { ChangeComponent } from "./changes/change-component.nx";
 import { ArticlesComponent } from "./articles/articles-component.nx";
 import { TagsComponent } from "./tags/tags-component.nx";
+import { ActivatedRoute } from "@naxus/router/activated-route";
+import { HomeRoute } from "./home-route.nx";
+import { Store } from "@naxus/store/store";
+import { ListQuery } from "./articles/list-query.nx";
+import { ListState } from "./articles/list-state.nx";
 
 @Component({ selector: "app-home", templateUrl: "./home.html" })
 class HomeComponent {
-  choosing: boolean = false;
-  favorites(): void { this.choosing = true; }
-  closeFavorites(): void { this.choosing = false; }
-
-  editing: boolean = false;
-  edit(): void { this.editing = true; }
-  closeEdit(): void { this.editing = false; }
-
-  writing: boolean = false;
-  compose(): void { this.writing = true; }
-  closeEditor(): void { this.writing = false; }
-
-  articles: boolean = false;
-  browse(): void { this.articles = true; }
-  tags(): void { this.articles = false; }
-
   visible: boolean = true;
+  constructor(private route: ActivatedRoute<HomeRoute>, private list: Store<ListState>) {}
+
+  onInit(): void { this.restore(); }
+
+  restore(): void {
+    let mode = this.route.query("type");
+    if (mode != "feed") { mode = "all"; }
+    this.list.dispatch(new ListQuery { mode: mode, tag: this.route.query("tag"),
+      author: this.route.query("author"), favorited: this.route.query("favorited"),
+      offset: this.route.query("offset"), limit: this.route.query("limit"), push: false });
+  }
 
   hide(): void { this.visible = false; }
   show(): void { this.visible = true; }

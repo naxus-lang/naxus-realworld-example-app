@@ -1,0 +1,1 @@
+struct Outcome { operation: string; confirmed: boolean; receipt: string; }

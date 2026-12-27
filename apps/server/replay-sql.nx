@@ -1,0 +1,78 @@
+import { ArticleSql } from "./articles/article-sql.nx";
+import { CommentSql } from "./comments/comment-sql.nx";
+import { SettingsSql } from "./settings/settings-sql.nx";
+
+// A request path participates in the digest. The stored target additionally
+// identifies the original resource, even if a name is used by someone else.
+class ReplaySql {
+  constructor(private articles: ArticleSql, private comments: CommentSql, private settings: SettingsSql) {}
+
+  input(op: string): string {
+    // A settings update may change a unique key. Lock the actor before
+    // acquiring the operation key to avoid concurrent lock upgrades.
+    let protection = " FOR SHARE OF t FOR KEY SHARE OF v";
+    let body = 'NULL::json';
+    let values = "";
+    if (op == "comment.create") {
+      body = 'payload->$$comment$$';
+      values = ',j->$$body$$';
+    }
+    if (op == "settings.update") {
+      protection = " FOR SHARE OF t FOR UPDATE OF v";
+      body = 'payload->$$user$$';
+      values = ',j->$$email$$ IS NOT NULL,j->$$email$$,j->$$username$$ IS NOT NULL,j->$$username$$,' +
+        'j->$$bio$$ IS NOT NULL,j->$$bio$$,j->$$image$$ IS NOT NULL,j->$$image$$';
+    }
+    return 'WITH viewer AS (' + this.articles.viewer() + protection + '),' +
+      'input AS (SELECT $2::text op,$3::text k,$4::text slug,$5::integer comment_id,' + body +
+      ' j FROM (SELECT $6::json payload) src),q AS (SELECT *,encode(sha256(convert_to(' +
+      'jsonb_build_array(op,slug,comment_id' + values + ')::text,$$UTF8$$)),$$hex$$) digest FROM input CROSS JOIN viewer) ';
+  }
+
+  fresh(input: string): string {
+    return input + ',fresh AS (SELECT q.*,r.target FROM q JOIN realworld."IdempotencyRecord" r ON ' +
+      this.articles.match() + ' WHERE r."resultKind"=pg_current_xact_id()::text) ';
+  }
+
+  change(fresh: string, op: string): string {
+    let condition = ' WHERE ' + this.articles.match();
+    if (op == "settings.update") { return this.settings.change(fresh) + condition; }
+    return this.comments.change(fresh, op) + condition;
+  }
+
+  // A failed conditional mutation releases the reservation. A replay can only
+  // disclose a stored projection after rechecking access to that resource.
+  finish(input: string, op: string, favorite: boolean): string {
+    let check = 'WHEN u.id IS NULL OR u."publicId"<>q.target THEN $$no-user$$ ';
+    let tables = 'LEFT JOIN realworld."User" u ON u.username=q.slug';
+    let kind = "profile";
+    if (favorite) {
+      check = 'WHEN a.id IS NULL OR a.id::text<>q.target THEN $$missing$$ ';
+      tables = 'LEFT JOIN realworld."Article" a ON a.slug=q.slug';
+      kind = "article";
+    }
+    if (op == "settings.update") {
+      check = 'WHEN u.id IS NULL OR u."publicId"<>q.target THEN $$unauthorized$$ ';
+      tables = 'LEFT JOIN realworld."User" u ON u.id=q.id';
+      kind = "user";
+    }
+    if (op == "comment.create") {
+      check = 'WHEN a.id IS NULL THEN $$missing$$ WHEN c.id IS NULL THEN $$no-comment$$ ' +
+        'WHEN c."userId"<>q.id THEN $$forbidden$$ ';
+      tables = 'LEFT JOIN realworld."Article" a ON a.slug=q.slug ' +
+        'LEFT JOIN realworld."Comment" c ON c."articleId"=a.id AND c."publicId"=q.target';
+      kind = "comment";
+    }
+    if (op == "comment.delete") {
+      check = 'WHEN c.id IS NOT NULL AND c."userId"<>q.id THEN $$forbidden$$ ' +
+        'WHEN q.kind=$$deleted$$ AND q.status=204 AND q.format=1 AND c.id IS NULL THEN $$deleted$$ ELSE $$no-comment$$ END';
+      tables = 'LEFT JOIN realworld."Article" a ON a.slug=q.slug ' +
+        'LEFT JOIN realworld."Comment" c ON c."articleId"=a.id AND c.id=q.comment_id';
+    } else {
+      check = check + 'WHEN q.kind=$$' + kind + '$$ AND q.status=200 AND q.format=1 THEN q.saved END';
+    }
+    return this.articles.ticket(input) +
+      'SELECT CASE WHEN q.digest<>q.original THEN $$mismatch$$ WHEN q.expiry<=statement_timestamp() THEN $$expired$$ ' +
+      check + ' AS result FROM ticket q ' + tables;
+  }
+}

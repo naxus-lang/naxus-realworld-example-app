@@ -1,0 +1,113 @@
+import { HttpClient } from "@naxus/browser/http-client";
+import { SessionStorage } from "@naxus/browser/session-storage";
+import { PathPart } from "../shell/path-part.nx";
+import { CommentResult } from "../comments/comment-result.nx";
+import { UserResult } from "../settings/user-result.nx";
+import { VersionedArticleDto } from "contracts/versioned-article-dto";
+import { ProfileData } from "../pages/profile-data.nx";
+
+// Reconstruct paths from a closed set even for restored, untrusted records.
+// Keep at most one unresolved change per actor and tab across these screens.
+class ChangeApi {
+  constructor(private http: HttpClient, private paths: PathPart, private storage: SessionStorage) {}
+
+  slot(id: string): string { return "rw.change.1." + id; }
+  saved(id: string): string { return this.storage.read(this.slot(id)); }
+  forget(id: string): void { this.storage.remove(this.slot(id)); }
+
+  keep(id: string, op: string, target: string, number: int, payload: string): string {
+    if (this.saved(id) != "") { return ""; }
+    let key = this.http.randomUuid();
+    if (key == "") { return ""; }
+    let raw = '{"publicId":' + this.http.quote(id) + ',"operation":' + this.http.quote(op) +
+      ',"target":' + this.http.quote(target) + ',"number":' + this.http.decimal(number) +
+      ',"payload":' + this.http.quote(payload) + ',"key":' + this.http.quote(key) + '}';
+    if (this.storage.write(this.slot(id), raw, 86400000)) { return key; }
+    return "";
+  }
+
+  method(op: string): string {
+    if (op == "settings") { return "PUT"; }
+    if (op == "comment") { return "POST"; }
+    if (op == "favorite") { return "POST"; }
+    if (op == "follow") { return "POST"; }
+    return "DELETE";
+  }
+
+  profile(op: string): boolean {
+    if (op == "follow") { return true; }
+    if (op == "unfollow") { return true; }
+    return false;
+  }
+
+  readPath(op: string, target: string): string {
+    if (op == "settings") { return "/api/user"; }
+    if (this.paths.allowed(target) == false) { return ""; }
+    let part = this.http.segment(target);
+    if (this.profile(op)) { return "/api/profiles/" + part; }
+    let article = "/api/articles/" + part;
+    if (op == "favorite") { return article; }
+    if (op == "unfavorite") { return article; }
+    if (op == "comment") { return article + "/comments"; }
+    if (op == "remove") { return article + "/comments"; }
+    return "";
+  }
+
+  path(op: string, target: string, number: int): string {
+    let base = this.readPath(op, target);
+    if (base == "") { return ""; }
+    if (op == "remove") {
+      if (number < 1) { return ""; }
+      if (number > 2147483647) { return ""; }
+      return base + "/" + this.http.decimal(number);
+    }
+    if (number != 0) { return ""; }
+    if (op == "favorite") { return base + "/favorite"; }
+    if (op == "unfavorite") { return base + "/favorite"; }
+    if (this.profile(op)) { return base + "/follow"; }
+    return base;
+  }
+
+  accepted(ticket: int, op: string, target: string, payload: string): boolean {
+    let status = this.http.status(ticket);
+    let raw = this.http.body(ticket);
+    if (op == "remove") {
+      if (status != 204) { return false; }
+      if (raw == "") { return true; }
+      return false;
+    }
+    if (status != 200) { return false; }
+    if (this.http.contentType(ticket) != "application/json") { return false; }
+    if (op == "comment") {
+      let result = Json.decodeStrict<CommentResult>(raw);
+      if (Json.peekDecodeOk() == false) { return false; }
+      if (result.comment.id < 1) { return false; }
+      if (result.comment.id > 2147483647) { return false; }
+      if (payload == '{"comment":{"body":' + this.http.quote(result.comment.body) + '}}') { return true; }
+      return false;
+    }
+    if (op == "settings") {
+      let account = Json.decodeStrict<UserResult>(raw);
+      if (Json.peekDecodeOk() == false) { return false; }
+      if (account.user.username == "") { return false; }
+      if (account.user.email != "") { return true; }
+      return false;
+    }
+    if (this.profile(op)) {
+      let person = Json.decodeStrict<ProfileData>(raw);
+      if (Json.peekDecodeOk() == false) { return false; }
+      if (person.profile.username != target) { return false; }
+      if (person.profile.following) { if (op == "follow") { return true; } }
+      else { if (op == "unfollow") { return true; } }
+      return false;
+    }
+    let data = Json.decodeStrict<VersionedArticleDto>(raw);
+    if (Json.peekDecodeOk() == false) { return false; }
+    if (data.article.slug != target) { return false; }
+    if (data.version < 1) { return false; }
+    if (data.article.favoritesCount < 0) { return false; }
+    if (data.article.favorited) { if (op == "favorite") { return true; } }
+    else { if (op == "unfavorite") { return true; } }
+    return false;
+  }
+}

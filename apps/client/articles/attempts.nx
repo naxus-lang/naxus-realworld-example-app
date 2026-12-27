@@ -1,0 +1,62 @@
+import { SessionDto } from "contracts/session-dto";
+import { HttpClient } from "@naxus/browser/http-client";
+import { SessionStorage } from "@naxus/browser/session-storage";
+import { CurrentUserDto } from "contracts/current-user-dto";
+
+class Attempts {
+  constructor(private http: HttpClient, private storage: SessionStorage) {}
+
+  has(slot: string): boolean {
+    let value = this.storage.read(slot);
+    if (value == "") { return false; }
+    return true;
+  }
+
+  forget(slot: string): void { this.storage.remove(slot); }
+
+  signedIn(ticket: int): boolean {
+    if (this.http.status(ticket) != 200) { return false; }
+    if (this.http.contentType(ticket) != "application/json") { return false; }
+    let data = Json.decodeStrict<SessionDto>(this.http.body(ticket));
+    if (Json.peekDecodeOk() == false) { return false; }
+    return data.authenticated;
+  }
+
+  viewer(ticket: int): string {
+    if (this.http.status(ticket) != 200) { return ""; }
+    if (this.http.contentType(ticket) != "application/json") { return ""; }
+    let data = Json.decodeStrict<CurrentUserDto>(this.http.body(ticket));
+    if (Json.peekDecodeOk() == false) { return ""; }
+    if (data.username == "") { return ""; }
+    return data.id;
+  }
+
+  keep(slot: string, publicId: string, method: string, slug: string, version: string, payload: string): string {
+    let key = this.http.randomUuid();
+    if (key == "") { return ""; }
+    // Store the wire payload verbatim. On retry the caller decodes this as
+    // PendingArticle and compares the active user before enqueueing it.
+    let snapshot = '{"publicId":' + this.http.quote(publicId) + ',"key":' + this.http.quote(key) +
+      ',"method":' + this.http.quote(method) + ',"slug":' + this.http.quote(slug) +
+      ',"version":' + this.http.quote(version) + ',"payload":' + this.http.quote(payload) + '}';
+    if (this.storage.write(slot, snapshot, 86400000)) { return key; }
+    return "";
+  }
+
+  saved(slot: string): string { return this.storage.read(slot); }
+
+  // The server treats this only as a precondition. It still derives the
+  // actor from the verified session and checks it inside the transaction.
+  bound(path: string, publicId: string): string {
+    return path + "?expectedActor=" + this.http.segment(publicId);
+  }
+
+  path(slug: string): string {
+    let part = this.http.segment(slug);
+    if (part == "") { return ""; }
+    if (part == ".") { return ""; }
+    if (part == "..") { return ""; }
+    if (part.contains("%00")) { return ""; }
+    return "/api/articles/" + part;
+  }
+}

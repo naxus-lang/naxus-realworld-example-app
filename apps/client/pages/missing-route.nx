@@ -1,0 +1,4 @@
+import { Route } from "@naxus/router/route";
+
+@Route({ path: "/error/404" })
+class MissingRoute {}

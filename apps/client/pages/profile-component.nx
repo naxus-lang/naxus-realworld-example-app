@@ -1,0 +1,25 @@
+import { ChangeComponent } from "../changes/change-component.nx";
+import { ActivatedRoute } from "@naxus/router/activated-route";
+import { ProfileRoute } from "./profile-route.nx";
+import { UsernameParams } from "./username-params.nx";
+import { ReaderComponent } from "./reader-component.nx";
+import { Store } from "@naxus/store/store";
+import { ListQuery } from "../articles/list-query.nx";
+import { ListState } from "../articles/list-state.nx";
+
+@Component({ selector: "page-profile", templateUrl: "./profile.html" })
+class ProfileComponent {
+  value: string = "";
+  constructor(private route: ActivatedRoute<ProfileRoute>, private list: Store<ListState>) {}
+  onInit(): void {
+    this.value = this.route.params.username;
+    this.restore();
+  }
+
+  restore(): void {
+    let mode = "posts";
+    if (this.route.query("tab") == "favorites") { mode = "favorites"; }
+    this.list.dispatch(new ListQuery { mode: mode, tag: "", author: "", favorited: "",
+      offset: this.route.query("offset"), limit: this.route.query("limit"), push: false });
+  }
+}

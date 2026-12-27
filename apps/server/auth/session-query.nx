@@ -1,0 +1,26 @@
+import { PgAsync } from "@naxus/orm/async/pg-async";
+import { PgData } from "@naxus/orm/pg-data";
+import { PgColumn } from "@naxus/orm/pg-column";
+import { PgCell } from "@naxus/orm/pg-cell";
+import { PgStatement } from "@naxus/orm/pg-statement";
+
+object SessionQuery {
+  private sql: string;
+
+  run(args: List<string>): string {
+    let data = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {},
+      cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    data.prepared(this.sql, args);
+    data.expect("result", 25, false);
+    let db = new PgAsync { info: "service=realworld_auth application_name=rw_auth" };
+    let outcome = db.runInPool(data, "", false, 4, 8, 2000, 4000, 1);
+    if (outcome == "duplicate") {
+      if (data.constraint() == "User_username_key") { return "name"; }
+      if (data.constraint() == "User_email_key") { return "email"; }
+      if (data.constraint() == "Account_provider_sub_key") { return "account"; }
+    }
+    if (outcome != "committed") { return "unknown"; }
+    if (data.rows() != 1) { return ""; }
+    return data.cell(0, 0).text;
+  }
+}

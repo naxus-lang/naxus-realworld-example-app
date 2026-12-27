@@ -1,3 +1,5 @@
+import { Member } from "./member.nx";
+import { SessionStore } from "./session-store.nx";
 import { Controller } from "@naxus/http/controller";
 import { Get } from "@naxus/http/get";
 import { Post } from "@naxus/http/post";
@@ -15,13 +17,14 @@ import { SessionCookies } from "./session-cookies.nx";
 
 @Controller("/api/auth")
 class RegistrationController {
-  constructor(private cookies: SessionCookies, private names: RegistrationName, private codes: ErrorCode) {}
+  constructor(private store: SessionStore, private cookies: SessionCookies, private names: RegistrationName, private codes: ErrorCode) {}
 
   @Get("/pending-registration")
   pending(req: HttpRequest) {
-    this.cookies.prepare();
-    if (this.cookies.hasPending() == false) { return Http.empty(); }
-    let result = new PendingRegistrationDto { email: this.cookies.newEmail() };
+    if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
+    let email = req.headers.get("x-provider-email");
+    if (email == null) { return Http.empty(); }
+    let result = new PendingRegistrationDto { email: email };
     return Http.json(result);
   }
 
@@ -45,10 +48,9 @@ class RegistrationController {
     if (this.cookies.verified(req) == false) {
       return this.failure(403.0, this.codes.forbidden(), "Invalid CSRF token");
     }
-    this.cookies.prepare();
     let name = "";
     if (path == "") { name = input.username; }
-    // Allow room for the fixture marker within the SDK cookie byte limit.
+    // Preserve the previous request limit independently of the signed cookie.
     if (2038 < Http.byteLength(name)) { return this.failure(413.0, "", "Username too long"); }
     let error = new ValidationDto {
       errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
@@ -72,24 +74,24 @@ class RegistrationController {
     if (Http.cookie("pending-registration") == "") {
       return this.failure(400.0, "", "No pending registration found. Please start the login process again.");
     }
-    if (this.cookies.hasPending() == false) {
-      return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized());
-    }
-    let current = this.cookies.sessionName();
-    let taken = name == "reader";
-    if (name == "writer") { taken = true; }
-    if (name == "local_writer") { taken = true; }
-    if (name == current) { taken = true; }
-    if (taken) {
+    let email = req.headers.get("x-provider-email");
+    let sub = req.headers.get("x-provider-sub");
+    if (email == null) { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
+    if (sub == null) { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
+    let digest = Http.cookie("new-digest");
+    if (digest == "") { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
+    let record = this.store.register(digest, sub, email, name);
+    if (record == "name") {
       return this.failure(409.0, this.codes.usernameAlreadyExists(), this.codes.usernameAlreadyExists());
     }
-    if (current != "") {
-      if (current != "local_writer") {
-        return this.failure(409.0, this.codes.emailAlreadyExists(), this.codes.emailAlreadyExists());
-      }
+    if (record == "email") {
+      return this.failure(409.0, this.codes.emailAlreadyExists(), this.codes.emailAlreadyExists());
     }
-    this.cookies.finishRegistration(name);
-    let result = new RegisterDto { id: this.cookies.userId(name), username: name, email: this.cookies.newEmail() };
+    if (record == "account") { return this.failure(409.0, "", "Account already registered"); }
+    let user = Json.decodeInput<Member>(record, "");
+    if (Json.peekDecodeOk() == false) { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
+    this.cookies.issue(user.sid, user.id);
+    let result = new RegisterDto { id: user.id, username: user.username, email: user.email };
     return new HttpResponse { status: 201.0, body: Json.encode(result), contentType: "application/json" };
   }
 }

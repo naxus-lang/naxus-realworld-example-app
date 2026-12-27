@@ -2,54 +2,19 @@ import { Controller } from "@naxus/http/controller";
 import { Post } from "@naxus/http/post";
 import { Delete } from "@naxus/http/delete";
 import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
-import { SingleArticleDto } from "contracts/single-article-dto";
-import { ArticleDto } from "contracts/article-dto";
-import { ErrorCode } from "error-code/error-code";
-import { ArticleWrite } from "../article-write.nx";
-import { ArticleSource } from "../articles/article-source.nx";
+import { Commands } from "../commands.nx";
 
 @Controller("/api/articles")
 class FavoriteArticleController {
-  constructor(private source: ArticleSource, private write: ArticleWrite, private codes: ErrorCode) {}
+  constructor(private commands: Commands) {}
 
   @Post("/:slug/favorite")
   add(req: HttpRequest) {
-    return this.apply(req, true);
+    return this.commands.relation(req, "favorite.add", Http.param("slug"));
   }
 
   @Delete("/:slug/favorite")
   remove(req: HttpRequest) {
-    return this.apply(req, false);
-  }
-
-  apply(req: HttpRequest, enabled: boolean): HttpResponse {
-    let status = this.write.checkFavorite(req);
-    if (status == 400) { return this.write.failure(400.0, "", "Invalid JSON"); }
-    if (status != 0) { return this.write.reject(req, status); }
-    let slug = Http.param("slug");
-    if (this.write.owner(slug)) {
-      return this.write.ownedResponse(slug, "Transport", "概要", "変更", enabled);
-    }
-    let rows = this.source.records();
-    for (let i = 0; i < rows.length(); i = i + 1) {
-      let row = rows[i];
-      if (row.slug == slug) {
-        // The seed contains only other users' favorites. Add the viewer at most once.
-        let count = row.favoritesCount;
-        if (enabled) { count = count + 1; }
-        let article = new ArticleDto {
-          slug: slug, title: row.title, description: row.description, body: row.body,
-          tagList: new List<string> {}, createdAt: row.createdAt, updatedAt: row.updatedAt,
-          favorited: enabled, favoritesCount: count, author: row.author
-        };
-        for (let j = 0; j < row.tagList.length(); j = j + 1) {
-          article.tagList.add(row.tagList[j]);
-        }
-        let result = new SingleArticleDto { article: article };
-        return new HttpResponse { status: 200.0, body: Json.encode(result), contentType: "application/json; charset=utf-8" };
-      }
-    }
-    return this.write.failure(404.0, this.codes.articleNotFound(), "ARTICLE_NOT_FOUND");
+    return this.commands.relation(req, "favorite.remove", Http.param("slug"));
   }
 }

@@ -1,0 +1,38 @@
+import { HttpRequest } from "@naxus/http/http-request";
+import { HttpResponse } from "@naxus/http/http-response";
+import { ArticleWrite } from "./article-write.nx";
+import { ArticleStore } from "./articles/article-store.nx";
+import { ValidationDto } from "contracts/validation-dto";
+import { ValidationIssueDto } from "contracts/validation-issue-dto";
+
+class Commands {
+  constructor(private write: ArticleWrite, private store: ArticleStore) {}
+
+  invalid(field: string, reason: string): HttpResponse {
+    if (field == "$json") { return this.write.failure(400.0, "", "Invalid JSON"); }
+    if (field == "$duplicate") { return this.write.failure(400.0, "", "Duplicate field"); }
+    let error = new ValidationDto {
+      errorCode: "VALIDATION_ERROR", message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    error.errors.add(new ValidationIssueDto { field: field, code: reason });
+    return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+  }
+
+  submit(req: HttpRequest, op: string, path: string, id: string, payload: string): HttpResponse {
+    let key = req.headers.get("idempotency-key");
+    if (key == null) { return this.write.failure(400.0, "", "Missing operation key"); }
+    let outcome = this.store.write(this.write.actor(), op, key, path, id, payload);
+    return this.write.response(outcome, 200.0);
+  }
+
+  relation(req: HttpRequest, op: string, path: string): HttpResponse {
+    if (102400 < Http.byteLength(req.body)) { return this.write.reject(req, 413); }
+    if (req.body != "") {
+      if (Http.isJson(req) == false) { return this.write.reject(req, 415); }
+      if (Json.isObjectOrArray(req.body) == false) { return this.write.failure(400.0, "", "Invalid JSON"); }
+    }
+    let status = this.write.session(req);
+    if (status != 0) { return this.write.reject(req, status); }
+    return this.submit(req, op, path, "0", "{}");
+  }
+}

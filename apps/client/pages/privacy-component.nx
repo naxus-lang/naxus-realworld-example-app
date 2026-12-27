@@ -1,0 +1,2 @@
+@Component({ selector: "page-privacy", templateUrl: "./privacy.html" })
+class PrivacyComponent {}

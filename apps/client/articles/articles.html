@@ -1,28 +1,60 @@
-<section>
-  <div class="filters">
-    <label>タグ<input id="tag" #tagInput [value]="tag" (input)="setTag(tagInput.value)"></label>
-    <label>著者<input id="author" #authorInput [value]="author" (input)="setAuthor(authorInput.value)"></label>
-    <label>お気に入りにした人<input id="favorited" #favoritedInput [value]="favorited" (input)="setFavorited(favoritedInput.value)"></label>
-    <label>開始位置<input id="offset" #offsetInput placeholder="0" [value]="offset" (input)="setOffset(offsetInput.value)"></label>
-    <label>表示件数<input id="limit" #limitInput placeholder="20" [value]="limit" (input)="setLimit(limitInput.value)"></label>
-  </div>
-  <button type="button" (click)="search()">検索</button>
-  <button type="button" (click)="reset()">条件をクリア</button>
+<span hidden id="list-intent">{{ intent }}</span>
+<section class="catalog">
+  <nav class="tabs" aria-label="表示する記事">
+    @if (person == "") {
+      @if (mode == "all") { <button type="button" id="all" class="active" (click)="reset()">すべての記事</button> }
+      @else { <button type="button" id="all" (click)="reset()">すべての記事</button> }
+      @if (mode == "feed") { <button type="button" id="feed" class="active" (click)="feed()">フォロー中</button> }
+      @else { <button type="button" id="feed" (click)="feed()">フォロー中</button> }
+    } @else {
+      @if (mode == "posts") { <button type="button" id="posts" class="active" (click)="posts()">投稿記事</button> }
+      @else { <button type="button" id="posts" (click)="posts()">投稿記事</button> }
+      @if (mode == "favorites") { <button type="button" id="favorites" class="active" (click)="favorites()">お気に入りの記事</button> }
+      @else { <button type="button" id="favorites" (click)="favorites()">お気に入りの記事</button> }
+    }
+  </nav>
+  @if (person == "") {
+    <div class="filters">
+      <label>タグ<input id="tag" [(value)]="tag"></label>
+      <label>著者<input id="author" [(value)]="author"></label>
+      <label>お気に入りにした人<input id="favorited" [(value)]="favorited"></label>
+      <label>開始位置<input id="offset" placeholder="0" [(value)]="offset"></label>
+      <label>表示件数<input id="limit" placeholder="20" [(value)]="limit"></label>
+    </div>
+    <button type="button" id="search" (click)="search()">検索</button>
+    <button type="button" (click)="reset()">条件をクリア</button>
+  }
+  <button type="button" class="reload" (click)="reload()">一覧を再取得</button>
   @if (ticket > 0) {
     <button type="button" (click)="cancel()">検索取消</button>
+  }
+  @if (mode == "feed") {
+    @if (member == false) { <a [routerLink]="LoginRoute">ログインする</a> }
   }
   <p role="status">{{ message }}</p>
   @for (issue of issues; track issue.position) {
     <p class="issue">{{ issue.field }} · {{ issue.code }}</p>
   }
-  <p id="total">全 {{ total }} 件</p>
-  <p id="applied">表示中の条件　{{ applied }}</p>
+  <div class="count"><p id="total">全 {{ total }} 件</p><p id="applied">表示中の条件　{{ applied }}</p></div>
   @for (row of rows; track row.slug) {
     <article>
-      <h2>{{ row.title }}</h2>
-      <p class="byline">{{ row.author }} · {{ row.created }} · お気に入り {{ row.favorites }}</p>
+      <h2><button class="article-link" type="button" (click)="open(row.slug)">{{ row.title }}</button></h2>
+      <p class="slug">{{ row.slug }}</p>
+      <p class="byline"><button class="author" type="button" (click)="profile(row.author)">{{ row.author }}</button> · {{ row.created }} · お気に入り {{ row.favorites }}</p>
       <p class="summary">{{ row.summary }}</p>
       <p class="tags">{{ row.tags }}</p>
+      @if (member) {
+        <button type="button" class="favorite-toggle" (click)="favorite(row.slug)">
+          @if (row.selected) { お気に入り解除 } @else { お気に入りに追加 }
+        </button>
+      }
     </article>
+  }
+  @if (pageReady) {
+    <nav class="pager" aria-label="ページ送り">
+      @if (start > 0) { <button type="button" id="previous" (click)="previous()">前のページ</button> }
+      <span>開始位置 {{ start }} ・ {{ size }} 件ずつ</span>
+      @if (more) { <button type="button" id="next" (click)="next()">次のページ</button> }
+    </nav>
   }
 </section>

@@ -1,0 +1,9 @@
+struct ListQuery {
+  mode: string;
+  tag: string;
+  author: string;
+  favorited: string;
+  offset: string;
+  limit: string;
+  push: boolean;
+}

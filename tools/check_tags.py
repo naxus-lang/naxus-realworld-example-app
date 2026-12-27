@@ -109,7 +109,7 @@ def assert_native(port, expected):
 def browser(root, profile, port, tab, until, chrome):
     with gateway(root, profile, port, Faults) as web:
         web.fault = None
-        with tab(chrome, root / "chrome", web.origin) as ev:
+        with tab(chrome, root / "chrome", web.origin + "/ja") as ev:
             def wait(condition, seconds=10):
                 try:
                     until(lambda: ev(condition), seconds)
@@ -121,7 +121,7 @@ def browser(root, profile, port, tab, until, chrome):
                 ev(f"[...document.querySelectorAll('button')].find(b=>b.textContent==={json.dumps(label)}).click()")
 
             def check(message, items):
-                wait(f'document.querySelector("[role=status]")?.textContent === {json.dumps(message)}')
+                wait(f'document.querySelector(".feed aside [role=status]")?.textContent === {json.dumps(message)}')
                 assert ev("[...document.querySelectorAll('li')].map(e=>e.textContent)") == items
                 assert ev("[...document.querySelectorAll('button')].every(b=>b.textContent!=='取消')")
 
@@ -209,11 +209,11 @@ def browser(root, profile, port, tab, until, chrome):
                 click("再取得")
                 assert delay.started.wait(5)
                 wait("window.reading")
-                click("閉じる")
+                click("タグを閉じる")
                 wait("!document.querySelector('app-tags')")
                 assert ev("aborts") == 4
                 web.fault = None
-                click("開く")
+                click("タグを開く")
                 success(NORMAL)
             settle()
             success(NORMAL)

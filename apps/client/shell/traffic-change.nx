@@ -1,0 +1,1 @@
+struct TrafficChange { previous: int; next: int; }

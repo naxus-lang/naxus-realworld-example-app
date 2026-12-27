@@ -1,0 +1,6 @@
+struct Change {
+  operation: string;
+  target: string;
+  number: int;
+  payload: string;
+}

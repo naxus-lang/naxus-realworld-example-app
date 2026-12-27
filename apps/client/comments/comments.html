@@ -1,0 +1,23 @@
+<section class="thread">
+  <h2>コメント</h2>
+  @if (actor != "") {
+    <form [formGroup]="form" [storeForm]="CommentState.draft" (submit)="post($event)">
+      <label>コメントを書く<textarea id="comment" formControlName="body" aria-required="true"></textarea></label>
+      <button type="submit" id="post-comment">投稿する</button>
+    </form>
+  } @else {
+    <a [routerLink]="LoginRoute">ログインしてコメントを書く</a>
+  }
+  <p class="issue">{{ validation }}</p>
+  <p role="status">{{ message }}</p>
+  <button type="button" id="refresh-comments" (click)="reload()">コメントを再取得</button>
+  @for (row of rows; track row.id) {
+    <article class="comment">
+      <p class="body">{{ row.text }}</p>
+      <p class="byline"><button type="button" class="author" (click)="author(row.author)">{{ row.author }}</button> · {{ row.created }}</p>
+      @if (actor != "") {
+        @if (row.author == name) { <button type="button" class="remove-comment" (click)="remove(row.id)">コメントを削除</button> }
+      }
+    </article>
+  }
+</section>

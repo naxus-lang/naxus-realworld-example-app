@@ -1,0 +1,7 @@
+<section class="login">
+  <h1>ログイン・新規登録</h1>
+  @if (denied) { <p class="issue" role="alert">ログインは完了しませんでした。</p> }
+  <p>ローカルの認証画面でテスト用の利用者を選択します。</p>
+  <a class="primary" href="/api/auth/login/google">ログイン</a>
+  <a [routerLink]="RegisterRoute">登録を再開</a>
+</section>

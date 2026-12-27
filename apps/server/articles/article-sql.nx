@@ -1,0 +1,154 @@
+import { ProfileSql } from "../profiles/profile-sql.nx";
+
+// Trusted templates only. All request values are libpq parameters.
+// Every write first locks (actorId, operation, requestKey). Subsequent
+// statements get a fresh READ COMMITTED snapshot, including a winning insert.
+class ArticleSql {
+  constructor(private profiles: ProfileSql) {}
+
+  fields(): string {
+    return 'json_build_object($$slug$$,a.slug,$$title$$,a.title,$$description$$,a.description,$$body$$,a.body,' +
+      '$$tagList$$,coalesce(a.tags,ARRAY[]::text[]),' +
+      '$$createdAt$$,to_char(a."createdAt",$$YYYY-MM-DD"T"HH24:MI:SS.MS"Z"$$),' +
+      '$$updatedAt$$,to_char(a."updatedAt",$$YYYY-MM-DD"T"HH24:MI:SS.MS"Z"$$),' +
+      '$$favoritesCount$$,(SELECT count(*) FROM realworld."Favorite" f WHERE f."articleId"=a.id),' +
+      '$$favorited$$,EXISTS(SELECT FROM realworld."Favorite" f WHERE f."articleId"=a.id AND f."userId"=viewer.id),' +
+      '$$author$$,' + this.profiles.author() + ')';
+  }
+
+  // A SQL NULL array means no tags. A nested array or a NULL element
+  // cannot be decoded as List<string>. Fail the non-null result projection
+  // before COMMIT instead of publishing an unreadable response.
+  invalidTags(): string {
+    return 'coalesce(array_ndims(a.tags)>1,false) OR EXISTS (SELECT FROM unnest(a.tags) tag WHERE tag IS NULL)';
+  }
+
+  single(): string {
+    return 'CASE WHEN ' + this.invalidTags() + ' THEN NULL ELSE json_build_object($$version$$,a.version,' +
+      '$$article$$,' + this.fields() + ')::text END';
+  }
+
+  // $1 is sid.publicId, produced only after JWT verification. The session
+  // must be live in the same snapshot as the article read or reservation.
+  viewer(): string {
+    return 'SELECT v.id FROM realworld."User" v JOIN realworld."RefreshToken" t ON t."userId"=v.id ' +
+      'WHERE v."publicId"=split_part($1,$$.$$,2) AND t.id=nullif(split_part($1,$$.$$,1),$$$$)::integer ' +
+      'AND t."expiresAt">transaction_timestamp() AT TIME ZONE $$UTC$$';
+  }
+
+  detail(): string {
+    return 'SELECT ' + this.single() + ' AS result FROM realworld."Article" a ' +
+      'JOIN realworld."User" u ON u.id=a."userId" LEFT JOIN (' + this.viewer() + ') viewer ON true ' +
+      'WHERE a.slug=$2';
+  }
+
+  edit(): string {
+    return 'SELECT CASE WHEN viewer.id IS NULL THEN $$unauthorized$$ WHEN a.id IS NULL THEN $$missing$$ ' +
+      'WHEN a."userId"<>viewer.id THEN $$forbidden$$ ELSE ' + this.single() + ' END AS result ' +
+      'FROM (SELECT 1) base LEFT JOIN (' + this.viewer() + ') viewer ON true ' +
+      'LEFT JOIN realworld."Article" a ON a.slug=$2 LEFT JOIN realworld."User" u ON u.id=a."userId"';
+  }
+
+  page(feed: boolean): string {
+    let filter = "";
+    let guard = "";
+    if (feed) {
+      filter = 'EXISTS (SELECT FROM realworld."Follow" f JOIN viewer v ON v.id=f."followerId" WHERE f."followingId"=u.id) AND ';
+      guard = 'WHEN NOT EXISTS(SELECT FROM viewer) THEN $$unauthorized$$ ';
+    }
+    return 'WITH viewer AS (' + this.viewer() + '), hits AS (SELECT a.id,a."createdAt" FROM realworld."Article" a ' +
+      'JOIN realworld."User" u ON u.id=a."userId" WHERE ' + filter + '($2=$$$$ OR $2=ANY(a.tags)) AND ($3=$$$$ OR u.username=$3) ' +
+      'AND ($4=$$$$ OR EXISTS(SELECT FROM realworld."Favorite" f JOIN realworld."User" v ON v.id=f."userId" ' +
+      'WHERE f."articleId"=a.id AND v.username=$4))), ' +
+      'page AS (SELECT id FROM hits ORDER BY "createdAt" DESC,id DESC LIMIT $6::bigint OFFSET $5::bigint) ' +
+      'SELECT CASE ' + guard + 'WHEN bool_or(' + this.invalidTags() + ') THEN NULL ELSE ' +
+      'json_build_object($$articlesCount$$,(SELECT count(*) FROM hits),$$articles$$,' +
+      'coalesce(json_agg(' + this.fields() + ' ORDER BY a."createdAt" DESC,a.id DESC),$$[]$$::json))::text END AS result ' +
+      'FROM page p JOIN realworld."Article" a ON a.id=p.id JOIN realworld."User" u ON u.id=a."userId" ' +
+      'LEFT JOIN viewer ON true';
+  }
+
+  // $2..$6
+  // are operation, key, target, expected version and validated JSON.
+  // Include presence separately from JSON null. Unknown fields, including
+  // tagList on PUT, never participate in persistence or comparison.
+  input(): string {
+    return 'WITH viewer AS (' + this.viewer() + ' FOR SHARE OF t FOR KEY SHARE OF v),' +
+      'input AS (SELECT $2::text op,$3::text k,$4::text slug,$5::integer ver,$6::json->$$article$$ j),' +
+      'q AS (SELECT *,encode(sha256(convert_to(jsonb_build_array(op,slug,ver,' +
+      'j->$$title$$ IS NOT NULL,j->$$title$$,j->$$description$$ IS NOT NULL,j->$$description$$,' +
+      'j->$$body$$ IS NOT NULL,j->$$body$$,CASE WHEN op=$$article.create$$ THEN ' +
+      'jsonb_build_array(j->$$tagList$$ IS NOT NULL,j->$$tagList$$) END)::text,$$UTF8$$)),$$hex$$) digest ' +
+      'FROM input CROSS JOIN viewer) ';
+  }
+
+  // During this transaction resultKind holds its unique xid8. Publishing
+  // changes it to article/deleted. An older or incomplete row cannot match.
+  // ON CONFLICT locks even if the WHERE clause skips the update. Only
+  // expired keys can be replaced. Never take over a committed partial row.
+  reserve(input: string, target: string): string {
+    return input +
+      'INSERT INTO realworld."IdempotencyRecord" AS r ("actorId",operation,"requestKey",target,"inputDigest",' +
+      '"createdAt","resultExpiresAt","keyExpiresAt","resultKind") SELECT id,op,k,' + target + ',digest,t,' +
+      't+interval $$24 hours$$,t+interval $$7 days$$,pg_current_xact_id()::text ' +
+      'FROM q CROSS JOIN (SELECT statement_timestamp()::timestamp(3) t) stamp ' +
+      'ON CONFLICT ("actorId",operation,"requestKey") DO UPDATE SET target=excluded.target,' +
+      '"inputDigest"=excluded."inputDigest","createdAt"=excluded."createdAt","resultExpiresAt"=excluded."resultExpiresAt",' +
+      '"keyExpiresAt"=excluded."keyExpiresAt","resultKind"=excluded."resultKind",' +
+      '"responseBody"=NULL,"responseVersion"=NULL,"httpStatus"=NULL WHERE r."keyExpiresAt"<=clock_timestamp()';
+  }
+
+  match(): string {
+    return 'r."actorId"=q.id AND r.operation=q.op AND r."requestKey"=q.k';
+  }
+
+  mutation(op: string): string {
+    if (op == "article.create") {
+      return 'INSERT INTO realworld."Article" (slug,"userId",title,description,body,tags) ' +
+        'SELECT gen_random_uuid()::text,id,j->>$$title$$,j->>$$description$$,j->>$$body$$,' +
+        'ARRAY(SELECT json_array_elements_text(coalesce(nullif((j->$$tagList$$)::text,$$null$$),$$[]$$)::json)) ' +
+        'FROM fresh RETURNING *';
+    }
+    let where = ' WHERE a.slug=x.slug AND a."userId"=x.id AND a.version=x.ver RETURNING a.*';
+    if (op == "article.delete") { return 'DELETE FROM realworld."Article" a USING fresh x' + where; }
+    return 'UPDATE realworld."Article" a SET title=coalesce(x.j->>$$title$$,a.title),' +
+      'description=CASE WHEN x.j->$$description$$ IS NULL THEN a.description ELSE x.j->>$$description$$ END,' +
+      'body=coalesce(x.j->>$$body$$,a.body),version=a.version+1,"updatedAt"=clock_timestamp() FROM fresh x' + where;
+  }
+
+  apply(op: string): string {
+    let result = '"resultKind"=$$article$$,"responseBody"=' + this.single() + ',"httpStatus"=200';
+    if (op == "article.create") {
+      result = '"resultKind"=$$article$$,"responseBody"=' + this.single() + ',"httpStatus"=201';
+    }
+    if (op == "article.delete") { result = '"resultKind"=$$deleted$$,"responseBody"=NULL,"httpStatus"=204'; }
+    return this.input() + ',fresh AS (SELECT q.* FROM q JOIN realworld."IdempotencyRecord" r ON ' + this.match() +
+      ' WHERE r."resultKind"=pg_current_xact_id()::text), changed AS (' + this.mutation(op) + ') ' +
+      'UPDATE realworld."IdempotencyRecord" r SET "responseVersion"=1,target=a.slug,' + result +
+      ' FROM changed a JOIN realworld."User" u ON u.id=a."userId" CROSS JOIN viewer CROSS JOIN q WHERE ' + this.match();
+  }
+
+  // An unused reservation is removed inside this transaction. Failure
+  // classification runs after the conditional write, never before replay.
+  ticket(input: string): string {
+    return input + ',ticket AS (SELECT q.*,r.target,r."resultKind" kind,r."responseBody" saved,' +
+      'r."responseVersion" format,r."httpStatus" status,r."inputDigest" original,r."resultExpiresAt" expiry ' +
+      'FROM q JOIN realworld."IdempotencyRecord" r ON ' + this.match() + '),' +
+      'unused AS (DELETE FROM realworld."IdempotencyRecord" r USING ticket q WHERE ' + this.match() +
+      ' AND q.kind=pg_current_xact_id()::text RETURNING r.target),' +
+      'expired AS (UPDATE realworld."IdempotencyRecord" r SET "responseBody"=NULL FROM ticket q WHERE ' + this.match() +
+      ' AND q.expiry<=statement_timestamp() AND q.saved IS NOT NULL) ';
+  }
+
+  finish(): string {
+    return this.ticket(this.input()) +
+      'SELECT CASE WHEN q.kind=pg_current_xact_id()::text THEN CASE WHEN a.id IS NULL THEN $$missing$$ ' +
+      'WHEN a."userId"<>q.id THEN $$forbidden$$ ELSE $$version$$ END ' +
+      'WHEN q.digest<>q.original OR (op<>$$article.create$$ AND q.target<>q.slug) THEN $$mismatch$$ ' +
+      'WHEN q.expiry<=statement_timestamp() THEN $$expired$$ ' +
+      'WHEN q.format=1 AND op=$$article.delete$$ AND q.kind=$$deleted$$ AND q.status=204 THEN $$deleted$$ ' +
+      'WHEN a.id IS NULL THEN $$missing$$ WHEN a."userId"<>q.id THEN $$forbidden$$ ' +
+      'WHEN q.format=1 AND q.kind=$$article$$ AND q.status=CASE WHEN op=$$article.create$$ THEN 201 ELSE 200 END ' +
+      'THEN q.saved END AS result FROM ticket q LEFT JOIN realworld."Article" a ON a.slug=q.target';
+  }
+}

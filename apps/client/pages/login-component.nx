@@ -1,0 +1,30 @@
+import { CheckState } from "../shell/check-state.nx";
+import { Recheck } from "../shell/recheck.nx";
+import { Store } from "@naxus/store/store";
+import { Router } from "@naxus/router/router";
+import { ActivatedRoute } from "@naxus/router/activated-route";
+import { SessionState } from "../shell/session-state.nx";
+import { HomeRoute } from "../home-route.nx";
+import { LoginRoute } from "./login-route.nx";
+import { RegisterRoute } from "../auth/register-route.nx";
+
+@Component({ selector: "page-login", templateUrl: "./login.html" })
+class LoginComponent {
+  denied: boolean = false;
+  baseline: int = 0;
+  constructor(private checks: Store<CheckState>, private route: ActivatedRoute<LoginRoute>, private router: Router, private session: Store<SessionState>) {}
+  onInit(): void {
+    let reason = this.route.query("error");
+    if (reason != "") { this.denied = true; }
+    let revision = this.session.snapshot(SessionState.generation);
+    this.baseline = revision;
+    this.session.select(SessionState.generation).subscribe(this, n => this.changed(n));
+    if (revision > 0) { this.checks.dispatch(new Recheck { reason: "login" }); }
+  }
+  changed(n: int): void {
+    if (n > this.baseline) {
+      let phase = this.session.snapshot(SessionState.status);
+      if (phase == "member") { this.router.replace<HomeRoute>(); }
+    }
+  }
+}

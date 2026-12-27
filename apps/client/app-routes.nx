@@ -1,12 +1,45 @@
 import { Routes } from "@naxus/router/routes";
 import { HomeRoute } from "./home-route.nx";
 import { HomeComponent } from "./home-component.nx";
+import { ArticleRoute } from "./pages/article-route.nx";
+import { ArticleComponent } from "./pages/article-component.nx";
+import { EditorRoute } from "./pages/editor-route.nx";
+import { EditorComponent } from "./pages/editor-component.nx";
+import { UpdateRoute } from "./pages/update-route.nx";
+import { UpdateComponent } from "./pages/update-component.nx";
+import { ManageRoute } from "./pages/manage-route.nx";
+import { ManageComponent } from "./pages/manage-component.nx";
+import { ProfileRoute } from "./pages/profile-route.nx";
+import { ProfileComponent } from "./pages/profile-component.nx";
+import { SettingsRoute } from "./pages/settings-route.nx";
+import { SettingsComponent } from "./pages/settings-component.nx";
+import { LoginRoute } from "./pages/login-route.nx";
+import { LoginComponent } from "./pages/login-component.nx";
 import { RegisterRoute } from "./auth/register-route.nx";
 import { RegisterComponent } from "./auth/register-component.nx";
+import { UnauthorizedRoute } from "./pages/unauthorized-route.nx";
+import { UnauthorizedComponent } from "./pages/unauthorized-component.nx";
+import { ForbiddenRoute } from "./pages/forbidden-route.nx";
+import { ForbiddenComponent } from "./pages/forbidden-component.nx";
+import { MissingRoute } from "./pages/missing-route.nx";
+import { MissingComponent } from "./pages/missing-component.nx";
+import { PrivacyRoute } from "./pages/privacy-route.nx";
+import { PrivacyComponent } from "./pages/privacy-component.nx";
 
 @Routes({
   HomeRoute: HomeComponent,
+  ArticleRoute: ArticleComponent,
+  EditorRoute: EditorComponent,
+  UpdateRoute: UpdateComponent,
+  ManageRoute: ManageComponent,
+  ProfileRoute: ProfileComponent,
+  SettingsRoute: SettingsComponent,
+  LoginRoute: LoginComponent,
   RegisterRoute: RegisterComponent,
-  notFound: HomeComponent
+  UnauthorizedRoute: UnauthorizedComponent,
+  ForbiddenRoute: ForbiddenComponent,
+  MissingRoute: MissingComponent,
+  PrivacyRoute: PrivacyComponent,
+  notFound: MissingComponent
 })
 class AppRoutes {}

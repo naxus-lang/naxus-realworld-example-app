@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 import boundaries
 from check_tags import Delay, MIME, hold, observe_abort
-from check_workspace import PROFILES, ROOT, build, copy_workspace
+from check_workspace import PROFILES, ROOT, build, copy_transport_fixture
 from tags_server import Gateway, gateway, get, native
 
 API = "/api/articles"
@@ -89,7 +89,7 @@ def large_counts(profile):
     # These exact integers cross the real LLVM / HTTP / JS boundary.
     with TemporaryDirectory() as folder:
         root = Path(folder).resolve()
-        copy_workspace(root, fixture=False)
+        copy_transport_fixture(root)
         path = root / "apps/server/articles/article-source.nx"
         source = path.read_text().replace("favoritesCount: 2,", "favoritesCount: 9007199254740993,")
         path.write_text(source.replace("articlesCount: matches.length()", "articlesCount: 9223372036854775807"))
@@ -413,7 +413,7 @@ def main():
     for profile in PROFILES:
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            copy_workspace(root, fixture=False)
+            copy_transport_fixture(root)
             build(root, "client", profile)
             copies(root, profile)
             archive(root, profile)

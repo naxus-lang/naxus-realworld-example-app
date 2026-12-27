@@ -1,0 +1,105 @@
+import { ReplaySql } from "../replay-sql.nx";
+import { Relations } from "../relations.nx";
+import { ArticleQuery } from "./article-query.nx";
+import { PgSql } from "@naxus/orm/pg-sql";
+import { ArticleSql } from "./article-sql.nx";
+
+class ArticleStore {
+  constructor(private sql: ArticleSql, private replay: ReplaySql, private relations: Relations) {}
+
+  page(feed: boolean, actor: string, tag: string, author: string, favorite: string, offset: int, limit: int): string {
+    let numbers = new PgSql { args: new List<string> {} };
+    let args = new List<string> {};
+    args.add(actor);
+    args.add(tag);
+    args.add(author);
+    args.add(favorite);
+    args.add(numbers.integer(offset));
+    args.add(numbers.integer(limit));
+    let request = new ArticleQuery { reserve: "", bind: "", save: "", change: "" };
+    return request.query(args, this.sql.page(feed));
+  }
+
+  sitemap(sql: string): string {
+    let query = new ArticleQuery { reserve: "", bind: "", save: "", change: "" };
+    let args = new List<string> {};
+    return query.query(args, sql);
+  }
+
+  read(actor: string, target: string, sql: string): string {
+    let args = new List<string> {};
+    args.add(actor);
+    args.add(target);
+    let request = new ArticleQuery { reserve: "", bind: "", save: "", change: "" };
+    return request.query(args, sql);
+  }
+
+  edit(actor: string, slug: string): string { return this.read(actor, slug, this.sql.edit()); }
+
+  detail(actor: string, slug: string): string {
+    return this.read(actor, slug, this.sql.detail());
+  }
+
+  write(actor: string, op: string, key: string, slug: string, version: string, body: string): string {
+    if (actor == "") { return "unauthorized"; }
+    if (key.length() < 1) { return "invalid"; }
+    if (key.length() > 128) { return "invalid"; }
+    for (let i = 0; i < key.length(); i = i + 1) {
+      let ch = key.codePointAt(i);
+      let ok = ch == 45;
+      if (ch == 46) { ok = true; }
+      if (ch == 95) { ok = true; }
+      if (ch >= 48) { if (ch <= 57) { ok = true; } }
+      if (ch >= 65) { if (ch <= 90) { ok = true; } }
+      if (ch >= 97) { if (ch <= 122) { ok = true; } }
+      if (ok == false) { return "invalid"; }
+    }
+    let article = op.startsWith("article.");
+    let numeric = false;
+    if (op == "comment.delete") { numeric = true; }
+    if (op == "article.update") { numeric = true; }
+    if (op == "article.delete") { numeric = true; }
+    if (numeric) {
+      if (version.length() == 0) { return "invalid"; }
+      if (version.length() > 10) { return "invalid"; }
+      if (version.startsWith("0")) { return "invalid"; }
+      let n = 0;
+      for (let j = 0; j < version.length(); j = j + 1) {
+        let digit = version.codePointAt(j) - 48;
+        if (digit < 0) { return "invalid"; }
+        if (digit > 9) { return "invalid"; }
+        n = n * 10 + digit;
+      }
+      if (n > 2147483647) { return "invalid"; }
+    }
+    let args = new List<string> {};
+    args.add(actor);
+    args.add(op);
+    args.add(key);
+    args.add(slug);
+    args.add(version);
+    args.add(body);
+    if (article) {
+      let request = new ArticleQuery { reserve: this.sql.reserve(this.sql.input(), "slug"),
+        bind: "", change: this.sql.apply(op), save: "" };
+      return request.query(args, this.sql.finish());
+    }
+    let input = this.replay.input(op);
+    let fresh = this.replay.fresh(input);
+    let favorite = op.startsWith("favorite.");
+    let relation = favorite;
+    if (op.startsWith("follow.")) { relation = true; }
+    let lock = "";
+    let change = "";
+    let save = "";
+    if (relation) {
+      lock = this.relations.bind(fresh, favorite);
+      change = this.relations.change(fresh, op, favorite);
+      save = this.relations.save(fresh, favorite);
+    } else {
+      change = this.replay.change(fresh, op);
+    }
+    let plan = new ArticleQuery { reserve: this.sql.reserve(input, "$$$$"), bind: lock, change: change, save: save };
+    return plan.query(args, this.replay.finish(input, op, favorite));
+  }
+}

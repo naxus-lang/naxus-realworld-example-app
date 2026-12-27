@@ -1,0 +1,2 @@
+import { SettingsData } from "./settings-data.nx";
+struct UserResult { user: SettingsData; }

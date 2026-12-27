@@ -1,0 +1,4 @@
+import { ProtectedComponent } from "./protected-component.nx";
+
+@Component({ selector: "page-settings", templateUrl: "./settings.html" })
+class SettingsComponent {}

@@ -1,11 +1,9 @@
+import { ArticleStore } from "../articles/article-store.nx";
 import { Controller } from "@naxus/http/controller";
 import { Post } from "@naxus/http/post";
 import { HttpRequest } from "@naxus/http/http-request";
 import { HttpResponse } from "@naxus/http/http-response";
 import { CreateArticleRequest } from "contracts/create-article-request";
-import { SingleArticleDto } from "contracts/single-article-dto";
-import { ArticleDto } from "contracts/article-dto";
-import { AuthorDto } from "contracts/author-dto";
 import { ValidationDto } from "contracts/validation-dto";
 import { ValidationIssueDto } from "contracts/validation-issue-dto";
 import { ErrorCode } from "error-code/error-code";
@@ -13,7 +11,7 @@ import { ArticleWrite } from "../article-write.nx";
 
 @Controller("/api")
 class CreateArticleController {
-  constructor(private codes: ErrorCode, private write: ArticleWrite) {}
+  constructor(private store: ArticleStore, private codes: ErrorCode, private write: ArticleWrite) {}
 
   @Post("/articles")
   create(req: HttpRequest) {
@@ -48,16 +46,9 @@ class CreateArticleController {
     if (0 < error.errors.length()) {
       return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
     }
-    let article = new ArticleDto {
-      slug: "created-fixture", title: draft.title, description: draft.description, body: draft.body,
-      tagList: new List<string> {}, createdAt: "2024-01-07T00:00:00.000Z", updatedAt: "2024-01-07T00:00:00.000Z",
-      favorited: false, favoritesCount: 0,
-      author: new AuthorDto { username: "local_writer", bio: "日本語", image: null, following: false }
-    };
-    for (let i = 0; i < draft.tagList.length(); i = i + 1) {
-      article.tagList.add(draft.tagList[i]);
-    }
-    let result = new SingleArticleDto { article: article };
-    return new HttpResponse { status: 201.0, body: Json.encode(result), contentType: "application/json; charset=utf-8" };
+    let key = req.headers.get("idempotency-key");
+    if (key == null) { return this.write.failure(400.0, "", "Missing operation key"); }
+    let outcome = this.store.write(this.write.actor(), "article.create", key, "", "0", req.body);
+    return this.write.response(outcome, 201.0);
   }
 }

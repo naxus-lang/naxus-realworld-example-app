@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>conduit</title>
+<script>
+  let base = "/", destination
+  try {
+    const data = JSON.parse(sessionStorage.getItem("rw.return"))
+    sessionStorage.removeItem("rw.return")
+    if (["en","ja"].includes(data?.lang) && Math.abs(Date.now() - data.time) < 600000) {
+      base = "/" + data.lang
+      const url = new URL(data.path, location.origin)
+      if (url.origin === location.origin && !url.username && !url.password &&
+          /^\/(en|ja)(?:\/(?:settings|manage|editor|(?:editor|article|profile)\/[^/]+))?$/.test(url.pathname) &&
+          url.pathname.startsWith(base)) destination = url.pathname + url.search
+    }
+  } catch {}
+  const root = base === "/" ? "" : base
+  location.replace(location.pathname === "/_return/register" ? root + "/register" :
+    location.pathname === "/_return/denied" ? root + "/login?error=denied" : destination || base)
+</script>

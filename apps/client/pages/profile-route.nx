@@ -1,0 +1,5 @@
+import { Route } from "@naxus/router/route";
+import { UsernameParams } from "./username-params.nx";
+
+@Route({ path: "/profile/:username", params: UsernameParams })
+class ProfileRoute {}

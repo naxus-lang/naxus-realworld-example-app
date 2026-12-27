@@ -1,14 +1,15 @@
+import { ArticleStore } from "./article-store.nx";
 import { Controller } from "@naxus/http/controller";
 import { Get } from "@naxus/http/get";
 import { HttpRequest } from "@naxus/http/http-request";
 import { HttpResponse } from "@naxus/http/http-response";
 import { ValidationIssueDto } from "contracts/validation-issue-dto";
 import { ValidationDto } from "contracts/validation-dto";
-import { ArticleSource } from "./article-source.nx";
+import { ArticleWrite } from "../article-write.nx";
 
 @Controller("/api")
 class ArticlesController {
-  constructor(private source: ArticleSource) {}
+  constructor(private store: ArticleStore, private write: ArticleWrite) {}
 
   checkText(q: QueryValues, issues: List<ValidationIssueDto>, key: string, code: string): int {
     let invalid = false;
@@ -48,7 +49,21 @@ class ArticlesController {
   }
 
   @Get("/articles")
-  list(req: HttpRequest) {
+  list(req: HttpRequest) { return this.page(req, false); }
+
+  @Get("/articles/feed")
+  feed(req: HttpRequest) {
+    if (this.write.actor() == "") { return this.write.response("unauthorized", 200.0); }
+    return this.page(req, true);
+  }
+
+  @Get("/articles/:slug/edit")
+  edit(req: HttpRequest) {
+    let value = this.store.edit(this.write.actor(), Http.param("slug"));
+    return this.write.response(value, 200.0);
+  }
+
+  page(req: HttpRequest, feed: boolean): HttpResponse {
     let q = Http.queryValues(req.query);
     if (q.valid() == false) {
       return new HttpResponse { status: 400.0, body: '{"errorCode":"VALIDATION_ERROR","message":"Invalid query"}', contentType: "application/json" };
@@ -56,9 +71,17 @@ class ArticlesController {
     let error = new ValidationDto {
       errorCode: "VALIDATION_ERROR", message: "Validation Failed", errors: new List<ValidationIssueDto> {}
     };
-    this.checkText(q, error.errors, "tag", "tag must be a string");
-    this.checkText(q, error.errors, "author", "author must be a string");
-    this.checkText(q, error.errors, "favorited", "favorited must be a string");
+    let tag = "";
+    let author = "";
+    let favorite = "";
+    if (feed == false) {
+      this.checkText(q, error.errors, "tag", "tag must be a string");
+      this.checkText(q, error.errors, "author", "author must be a string");
+      this.checkText(q, error.errors, "favorited", "favorited must be a string");
+      tag = q.first("tag");
+      author = q.first("author");
+      favorite = q.first("favorited");
+    }
     let offset = this.pageValue(q, error.errors, "offset", 0, 0,
       "offset must not be less than 0", "offset must be an integer number", "offset must not be greater than 4294967295");
     let limit = this.pageValue(q, error.errors, "limit", 20, 1,
@@ -66,7 +89,13 @@ class ArticlesController {
     if (0 < error.errors.length()) {
       return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
     }
-    let page = this.source.read(q.first("tag"), q.first("author"), q.first("favorited"), offset, limit);
-    return new HttpResponse { status: 200.0, body: Json.encode(page), contentType: "application/json" };
+    let page = this.store.page(feed, this.write.actor(), tag, author, favorite, offset, limit);
+    return this.write.response(page, 200.0);
+  }
+
+  @Get("/articles/:slug")
+  detail(req: HttpRequest) {
+    let value = this.store.detail(this.write.actor(), Http.param("slug"));
+    return this.write.response(value, 200.0);
   }
 }

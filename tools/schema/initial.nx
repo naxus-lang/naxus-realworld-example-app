@@ -1,0 +1,16 @@
+import { Schema } from '../../migrations/schema.nx';
+import { PgSchema } from '@naxus/schema/pg-schema';
+import { SchemaColumn } from '@naxus/schema/schema-column';
+import { SchemaKey } from '@naxus/schema/schema-key';
+
+class App {
+  constructor(private model: Schema, private schema: PgSchema) {}
+
+  run() {
+    let columns = new List<SchemaColumn> {};
+    let keys = new List<SchemaKey> {};
+    this.model.initial(columns, keys);
+    if (this.schema.emit("realworld", columns, keys, "generated") == false) { return 1.0; }
+    return 0.0;
+  }
+}

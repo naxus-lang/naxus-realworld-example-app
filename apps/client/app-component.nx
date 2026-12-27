@@ -1,4 +1,23 @@
+import { ReviewComponent } from "./shell/review-component.nx";
+import { PrivacyRoute } from "./pages/privacy-route.nx";
 import { AppRoutes } from "./app-routes.nx";
+import { SessionComponent } from "./auth/session-component.nx";
+import { HomeRoute } from "./home-route.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "./shell/activity-state.nx";
+import { Notice } from "./shell/notice.nx";
 
 @Component({ selector: "app-root", templateUrl: "./app.html", routes: AppRoutes })
-class AppComponent {}
+class AppComponent {
+  pending: int = 0;
+  notice: string = "";
+
+  constructor(private events: Store<ActivityState>) {}
+  onInit(): void {
+    this.events.select(ActivityState.count).subscribe(this, n => this.progress(n));
+    this.events.select(ActivityState.message).subscribe(this, text => this.show(text));
+  }
+  progress(n: int): void { this.pending = n; }
+  show(text: string): void { this.notice = text; }
+  dismiss(): void { this.events.dispatch(new Notice { message: "" }); }
+}

@@ -1,0 +1,20 @@
+import { HttpClient } from "@naxus/browser/http-client";
+
+// Router rejects empty, dot, separator and control segments. Settings can
+// return a display name outside that set, even after a successful update.
+class PathPart {
+  constructor(private http: HttpClient) {}
+
+  allowed(value: string): boolean {
+    let part = this.http.segment(value);
+    if (part == "") { return false; }
+    if (part == ".") { return false; }
+    if (part == "..") { return false; }
+    if (part.contains("%2F")) { return false; }
+    if (part.contains("%5C")) { return false; }
+    if (part.contains("%0")) { return false; }
+    if (part.contains("%1")) { return false; }
+    if (part.contains("%7F")) { return false; }
+    return true;
+  }
+}

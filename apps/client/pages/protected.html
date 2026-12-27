@@ -1,0 +1,20 @@
+@if (error != "") {
+  <app-error [code]="error"></app-error>
+  @if (error == "network") { <button type="button" (click)="retry()">再確認</button> }
+} @else {
+  @if (ready) {
+    @if (kind == "settings") {
+      <app-change [owner]="actor"></app-change>
+      <section class="settings"><h1>設定</h1><p>ログイン中のアカウント　{{ name }}</p><app-settings [actor]="actor"></app-settings></section>
+    } @else {
+      @if (kind == "editor") {
+        <h1>記事作成</h1>
+        <app-create-article [actor]="actor"></app-create-article>
+      } @else {
+        <h1>記事の更新・削除</h1>
+        <app-edit-article [actor]="actor" [initial]="target"></app-edit-article>
+      }
+    }
+    <a class="return" [routerLink]="HomeRoute">一覧に戻る</a>
+  } @else { <p>アカウントを確認しています</p> }
+}

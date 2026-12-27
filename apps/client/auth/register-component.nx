@@ -1,3 +1,11 @@
+import { ErrorText } from "../i18n/error-text.nx";
+import { RegistrationForm } from "./registration-form.nx";
+import { CheckState } from "../shell/check-state.nx";
+import { Recheck } from "../shell/recheck.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { Notice } from "../shell/notice.nx";
 import { HttpClient } from "@naxus/browser/http-client";
 import { Router } from "@naxus/router/router";
 import { HomeRoute } from "../home-route.nx";
@@ -14,13 +22,14 @@ class RegisterComponent {
   ticket: int = 0;
   phase: string = "";
   email: string = "";
-  username: string = "";
+  form: FormGroup<RegistrationForm> = new FormGroup<RegistrationForm>();
+  pendingEmail: string = "";
   sent: string = "";
   message: string = "";
   outcome: string = "";
   signedIn: boolean = false;
 
-  constructor(private http: HttpClient, private router: Router) {}
+  constructor(private errorText: ErrorText, private checks: Store<CheckState>, private activity: Store<ActivityState>, private http: HttpClient, private router: Router) {}
 
   onInit(): void { this.lookup(); }
 
@@ -29,14 +38,14 @@ class RegisterComponent {
       this.email = "";
       this.phase = "pending";
       this.message = "登録の保留状態を確認中";
-      this.ticket = this.http.request("GET", "/api/auth/pending-registration", "", this.loaded);
+      this.track(this.http.request("GET", "/api/auth/pending-registration", "", this.loaded));
       if (this.ticket == 0) { this.message = "保留状態は未確認です"; }
     }
   }
 
   loaded(): void {
     this.readPending();
-    this.ticket = 0;
+    this.track(0);
   }
 
   readPending(): int {
@@ -56,23 +65,45 @@ class RegisterComponent {
     let data = Json.decodeStrict<PendingRegistrationDto>(raw);
     if (Json.peekDecodeOk() == false) { return 0; }
     if (data.email == "") { return 0; }
+    if (this.pendingEmail != data.email) {
+      this.form.setValue(new RegistrationForm { username: "" });
+      this.pendingEmail = data.email;
+    }
     this.email = data.email;
     this.message = "次のメールアドレスで登録します";
     return 1;
   }
 
-  change(value: string): void { this.username = value; }
+  valid(name: string): boolean {
+    if (name.length() < 3) { return false; }
+    for (let i = 0; i < name.length(); i = i + 1) {
+      let ch = name.codePointAt(i);
+      let allowed = false;
+      if (ch == 95) { allowed = true; }
+      if (ch >= 48) { if (ch <= 57) { allowed = true; } }
+      if (ch >= 65) { if (ch <= 90) { allowed = true; } }
+      if (ch >= 97) { if (ch <= 122) { allowed = true; } }
+      if (allowed == false) { return false; }
+    }
+    return true;
+  }
 
-  submit(): void {
+  submit(value: RegistrationForm): void {
+    if (this.valid(value.username)) {
+      this.sent = value.username;
+      this.register();
+    } else { this.outcome = "ユーザー名は半角英数字とアンダースコアで入力してください"; }
+  }
+
+  register(): void {
     if (this.ticket == 0) {
       if (this.email != "") {
-        this.sent = this.username;
         let row = new RegisterRequest { username: this.sent };
         let body = Json.encodeFields<RegisterRequest>(row);
         this.phase = "register";
         this.outcome = "";
         this.message = "登録中";
-        this.ticket = this.http.write("POST", "/api/auth/register", body, this.finished);
+        this.track(this.http.write("POST", "/api/auth/register", body, this.finished));
         if (this.ticket == 0) {
           this.outcome = "登録要求を送信できませんでした";
           this.lookup();
@@ -83,8 +114,10 @@ class RegisterComponent {
 
   finished(): void {
     let result = this.readResult();
-    this.ticket = 0;
+    this.track(0);
     if (result == 1) {
+      this.activity.dispatch(new Notice { message: "登録が完了しました" });
+      this.checks.dispatch(new Recheck { reason: "registration" });
       this.router.replace<HomeRoute>();
     } else {
       this.confirm();
@@ -93,10 +126,10 @@ class RegisterComponent {
 
   readResult(): int {
     let status = this.http.status(this.ticket);
-    this.outcome = "通信に失敗しました。登録結果は未確認です";
+    this.outcome = "通信に失敗しました。登録結果は未確認です。再ログインして確認してください";
     if (status == 0) { return 0; }
     let prefix = "HTTP " + this.http.decimal(status);
-    this.outcome = prefix + " 応答形式が正しくありません。登録結果は未確認です";
+    this.outcome = prefix + " 応答形式が正しくありません。登録結果は未確認です。再ログインして確認してください";
     if (this.http.contentType(this.ticket) != "application/json") { return 0; }
     let raw = this.http.body(this.ticket);
     if (status == 422) {
@@ -108,7 +141,7 @@ class RegisterComponent {
       for (let i = 0; i < errors.errors.length(); i = i + 1) {
         if (errors.errors[i].field != "username") { return 0; }
         if (errors.errors[i].code == "") { return 0; }
-        message = message + " " + errors.errors[i].code;
+        message = message + " " + this.errorText.describe(errors.errors[i].code);
       }
       this.outcome = message;
       return 0;
@@ -116,7 +149,7 @@ class RegisterComponent {
     if (status >= 400) {
       let error = Json.decodeStrict<ErrorDto>(raw);
       if (Json.peekDecodeOk() == false) { return 0; }
-      this.outcome = prefix + " 登録に失敗しました " + error.errorCode;
+      this.outcome = prefix + " 登録に失敗しました " + this.errorText.describe(error.errorCode);
       return 0;
     }
     if (status != 201) { return 0; }
@@ -134,13 +167,13 @@ class RegisterComponent {
     this.email = "";
     this.phase = "session";
     this.message = "ログイン状態を確認中";
-    this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.checked);
+    this.track(this.http.request("GET", "/api/auth/check-session", "", this.checked));
     if (this.ticket == 0) { this.message = "ログイン状態は未確認です"; }
   }
 
   checked(): void {
     let anonymous = this.readSession();
-    this.ticket = 0;
+    this.track(0);
     if (anonymous == 1) { this.lookup(); }
   }
 
@@ -159,6 +192,7 @@ class RegisterComponent {
     if (session.authenticated == false) { return 0; }
     if (session.user.username == "") { return 0; }
     this.signedIn = true;
+    this.checks.dispatch(new Recheck { reason: "registration" });
     this.message = session.user.username + " としてログイン中";
     return 0;
   }
@@ -174,8 +208,8 @@ class RegisterComponent {
     if (this.phase == "register") {
       if (this.ticket > 0) {
         this.http.cancel(this.ticket);
-        this.ticket = 0;
-        this.outcome = "通信を取り消しました。登録結果は未確認です";
+        this.track(0);
+        this.outcome = "通信を取り消しました。登録結果は未確認です。再ログインして確認してください";
         this.confirm();
       }
     }
@@ -185,9 +219,24 @@ class RegisterComponent {
     if (this.phase != "register") {
       if (this.ticket > 0) {
         this.http.cancel(this.ticket);
-        this.ticket = 0;
+        this.track(0);
         this.message = "照会を取り消しました。状態は未確認です";
       }
     }
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void {
+    if (this.ticket > 0) {
+      if (this.phase == "register") {
+        this.activity.dispatch(new Notice { message: "登録結果は未確認です。再ログインして確認してください" });
+        this.checks.dispatch(new Recheck { reason: "registration" });
+      }
+    }
+    this.track(0);
   }
 }

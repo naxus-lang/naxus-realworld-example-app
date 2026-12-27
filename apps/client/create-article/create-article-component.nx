@@ -1,22 +1,41 @@
+import { ErrorText } from "../i18n/error-text.nx";
+import { TextInput } from "../shell/text-input.nx";
+import { ArticleDraft } from "./article-draft.nx";
+import { TagChip } from "./tag-chip.nx";
+import { PathPart } from "../shell/path-part.nx";
+import { ArticleRoute } from "../pages/article-route.nx";
+import { SlugParams } from "../pages/slug-params.nx";
+import { Router } from "@naxus/router/router";
+import { ReviewState } from "../shell/review-state.nx";
+import { Review } from "../shell/review.nx";
+import { CheckState } from "../shell/check-state.nx";
+import { Recheck } from "../shell/recheck.nx";
+import { Store } from "@naxus/store/store";
+import { ActivityState } from "../shell/activity-state.nx";
+import { TrafficChange } from "../shell/traffic-change.nx";
+import { Notice } from "../shell/notice.nx";
+import { Attempts } from "../articles/attempts.nx";
+import { PendingArticle } from "../articles/pending-article.nx";
 import { HttpClient } from "@naxus/browser/http-client";
 import { CreateArticleDto } from "contracts/create-article-dto";
 import { CreateArticleRequest } from "contracts/create-article-request";
-import { SingleArticleDto } from "contracts/single-article-dto";
+import { VersionedArticleDto } from "contracts/versioned-article-dto";
 import { ValidationDto } from "contracts/validation-dto";
 import { ErrorDto } from "contracts/error-dto";
 import { IssueRow } from "../articles/issue-row.nx";
 
 @Component({ selector: "app-create-article", templateUrl: "./create-article.html" })
 class CreateArticleComponent {
+  @Input({ required: true })
+  actor: string;
   ticket: int = 0;
+  checking: boolean = false;
+  preparing: boolean = false;
+  resultSlug: string = "";
   pending: string = "";
   message: string = "";
-  title: string = "";
-  description: string = "";
-  body: string = "";
-  tag: string = "";
-  tags: List<string> = new List<string> {};
-  tagSummary: string = "";
+  form: FormGroup<ArticleDraft> = new FormGroup<ArticleDraft>();
+  tags: List<TagChip> = new List<TagChip> {};
   issues: List<IssueRow> = new List<IssueRow> {};
   created: boolean = false;
   resultTitle: string = "";
@@ -25,81 +44,173 @@ class CreateArticleComponent {
   resultAuthor: string = "";
   resultTags: string = "";
 
-  constructor(private http: HttpClient) {}
+  slot: string = "rw.create.1";
+  retryable: boolean = false;
+  constructor(private errorText: ErrorText, private inputs: TextInput, private router: Router, private paths: PathPart, private reviews: Store<ReviewState>, private checks: Store<CheckState>, private activity: Store<ActivityState>, private http: HttpClient, private attempts: Attempts) {}
 
-  setTitle(value: string): void { this.title = value; }
-  setDescription(value: string): void { this.description = value; }
-  setBody(value: string): void { this.body = value; }
-  setTag(value: string): void { this.tag = value; }
+  detail(): void {
+    if (this.paths.allowed(this.resultSlug)) {
+      this.router.navigate<ArticleRoute>(new SlugParams { slug: this.resultSlug });
+    }
+  }
+
+  onInit(): void {
+    this.retryable = this.attempts.has(this.slot);
+    if (this.retryable) { this.message = "結果が未確認の操作があります。自動では再送しません"; }
+  }
+
+  finish(): void {
+    this.reviews.dispatch(new Review { resolved: true, slug: "" });
+    this.attempts.forget(this.slot);
+    this.retryable = false;
+  }
+
+  discard(): void {
+    if (this.ticket == 0) {
+      this.finish();
+      this.message = "再送用の記録を消しました。サーバーの処理は取り消されません";
+    }
+  }
+
+  retry(): void {
+    if (this.ticket == 0) {
+      if (this.retryable) { this.prepare(); }
+    }
+  }
+
+  prepare(): void {
+    this.preparing = true;
+    this.message = "送信準備中";
+    this.track(this.http.request("GET", "/api/auth/me", "", this.ready));
+    if (this.ticket == 0) {
+      this.preparing = false;
+      this.message = "送信準備ができませんでした";
+    }
+  }
+
+  collect(value: string): int {
+    let tag = this.inputs.trimmed(value);
+    if (tag == "") { return 0; }
+    for (let i = 0; i < this.tags.length(); i = i + 1) {
+      if (this.tags[i].label == tag) { return 0; }
+    }
+    this.tags.add(new TagChip { label: tag });
+    return 1;
+  }
+
+  clearTag(value: ArticleDraft): void {
+    this.form.setValue(new ArticleDraft { title: value.title, description: value.description, body: value.body, tag: "" });
+  }
 
   addTag(): void {
-    if (this.tag != "") {
-      this.tags.add(this.tag);
-      if (this.tagSummary != "") { this.tagSummary = this.tagSummary + " · "; }
-      this.tagSummary = this.tagSummary + this.tag;
-      this.tag = "";
+    let draft = this.form.value;
+    this.collect(draft.tag);
+    this.clearTag(draft);
+  }
+
+  removeTag(value: string): void {
+    let rest = new List<TagChip> {};
+    for (let i = 0; i < this.tags.length(); i = i + 1) {
+      if (this.tags[i].label != value) { rest.add(new TagChip { label: this.tags[i].label }); }
     }
+    this.tags = rest;
   }
 
   clearTags(): void {
-    let empty = new List<string> {};
+    let empty = new List<TagChip> {};
     this.tags = empty;
-    this.tagSummary = "";
-    this.tag = "";
+    this.clearTag(this.form.value);
   }
 
-  submit(): void {
+  submit(value: ArticleDraft): void { this.submitOnce(value); }
+
+  submitOnce(value: ArticleDraft): int {
     if (this.ticket == 0) {
+      if (this.retryable) { return 0; }
+      this.collect(value.tag);
+      this.clearTag(value);
       let draft = new CreateArticleDto {
-        title: this.title, description: this.description, body: this.body, tagList: new List<string> {}
+        title: value.title, description: value.description, body: value.body, tagList: new List<string> {}
       };
-      for (let i = 0; i < this.tags.length(); i = i + 1) { draft.tagList.add(this.tags[i]); }
-      if (this.tag != "") { draft.tagList.add(this.tag); }
+      for (let i = 0; i < this.tags.length(); i = i + 1) { draft.tagList.add(this.tags[i].label); }
       this.pending = Json.encodeEnvelope<CreateArticleRequest>(draft);
       let issues = new List<IssueRow> {};
       this.issues = issues;
-      this.send();
-      if (this.ticket == 0) {
-        this.message = "送信準備中";
-        this.ticket = this.http.request("GET", "/api/auth/check-session", "", this.ready);
-      }
+      this.prepare();
     }
+    return 1;
   }
 
-  ready(): void {
-    let status = this.http.status(this.ticket);
-    let mime = this.http.contentType(this.ticket);
-    this.ticket = 0;
-    if (status == 200) {
-      if (mime == "application/json") { this.send(); }
+  ready(): void { this.readyOnce(); }
+
+  readyOnce(): int {
+    let user = this.attempts.viewer(this.ticket);
+    this.track(0);
+    this.preparing = false;
+    this.message = "ログインを確認してください。要求は送信していません";
+    if (user == "") { this.reconcile(); return 0; }
+    if (user != this.actor) {
+      this.message = "アカウントが変わりました。同じ利用者で再確認してください。要求は送信していません";
+      return 0;
     }
-    if (this.ticket == 0) {
-      this.pending = "";
-      this.message = "送信準備に失敗しました。記事は送信していません";
+    let key = "";
+    if (this.retryable) {
+      this.message = "前回の操作を確認できません。同じ利用者で再試行してください";
+      let prior = Json.decodeStrict<PendingArticle>(this.attempts.saved(this.slot));
+      if (Json.peekDecodeOk() == false) { return 0; }
+      if (prior.publicId != user) { return 0; }
+      if (prior.method != "POST") { return 0; }
+      key = prior.key;
+      this.pending = prior.payload;
+    } else {
+      key = this.attempts.keep(this.slot, user, "POST", "", "", this.pending);
     }
+    if (key == "") { this.message = "再送用の記録を作成できないため送信していません"; return 0; }
+    this.retryable = true;
+    this.track(this.http.writeHeaders("POST", this.attempts.bound("/api/articles", user), this.pending,
+      "Idempotency-Key", key, "", "", this.loaded));
+    this.message = "送信中";
+    if (this.ticket == 0) { this.message = "送信できませんでした。記録した操作を再試行できます"; }
+    return 1;
   }
 
-  send(): void {
-    this.ticket = this.http.write("POST", "/api/articles", this.pending, this.loaded);
-    if (this.ticket > 0) {
-      this.pending = "";
-      this.message = "送信中";
+  // The guard may have renewed access. Reconcile once, without enqueueing a write.
+  reconcile(): void {
+    if (this.retryable) { this.reviews.dispatch(new Review { resolved: false, slug: "" }); }
+    this.track(this.http.request("GET", "/api/auth/check-session", "", this.checked));
+    this.checking = this.ticket > 0;
+  }
+
+  checked(): void {
+    this.checking = false;
+    if (this.attempts.signedIn(this.ticket) == false) {
+      this.message = this.message + "。ログインを確認してください";
+      this.checks.dispatch(new Recheck { reason: "expired" });
     }
+    this.track(0);
   }
 
   cancel(): void {
+    if (this.checking) { this.http.cancel(this.ticket); this.track(0); this.checking = false; }
     if (this.ticket > 0) {
       this.http.cancel(this.ticket);
-      this.ticket = 0;
-      this.message = "通信を取り消しました。作成結果は未確認です";
-      if (this.pending != "") { this.message = "送信準備を取り消しました"; }
-      this.pending = "";
+      this.track(0);
+      this.message = "通信を取り消しました。処理結果は未確認です";
+      if (this.preparing) { this.message = "送信準備を取り消しました"; }
+      this.preparing = false;
+      this.reconcile();
     }
   }
 
   loaded(): void {
-    this.read();
-    this.ticket = 0;
+    let ok = this.read();
+    this.track(0);
+    if (this.retryable) { this.reconcile(); }
+    else {
+      if (ok == 1) {
+        this.activity.dispatch(new Notice { message: "記事の投稿を確認しました" });
+      }
+    }
   }
 
   read(): int {
@@ -116,9 +227,10 @@ class CreateArticleComponent {
       if (validation.errorCode != "VALIDATION_ERROR") { return 0; }
       let issues = new List<IssueRow> {};
       for (let k = 0; k < validation.errors.length(); k = k + 1) {
-        issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: validation.errors[k].code });
+        issues.add(new IssueRow { position: k, field: validation.errors[k].field, code: this.errorText.describe(validation.errors[k].code) });
       }
       this.issues = issues;
+      this.finish();
       this.message = prefix + " 入力を確認してください";
       return 0;
     }
@@ -126,10 +238,14 @@ class CreateArticleComponent {
       if (status < 400) { return 0; }
       let failure = Json.decodeStrict<ErrorDto>(raw);
       if (Json.peekDecodeOk() == false) { return 0; }
-      this.message = prefix + " 作成に失敗しました";
+      this.message = prefix + " 作成に失敗しました " + this.errorText.describe(failure.errorCode);
+      // A later 401 cannot tell us whether an earlier attempt committed.
+      if (status == 401) { return 0; }
+      if (status == 403) { return 0; }
+      if (status < 500) { this.finish(); } else { this.message = prefix + " 作成結果は未確認です"; }
       return 0;
     }
-    let result = Json.decodeStrict<SingleArticleDto>(raw);
+    let result = Json.decodeStrict<VersionedArticleDto>(raw);
     if (Json.peekDecodeOk() == false) { return 0; }
     let article = result.article;
     if (article.favoritesCount < 0) { return 0; }
@@ -139,6 +255,9 @@ class CreateArticleComponent {
       if (n > 0) { summary = summary + " · "; }
       summary = summary + article.tagList[n];
     }
+    if (result.version != 1) { return 0; }
+    this.finish();
+    this.resultSlug = article.slug;
     this.resultTitle = article.title;
     this.resultDescription = article.description.text;
     this.resultBody = article.body;
@@ -147,5 +266,22 @@ class CreateArticleComponent {
     this.created = true;
     this.message = "HTTP 201 作成応答を確認しました";
     return 1;
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void {
+    if (this.ticket > 0) {
+      if (this.retryable) {
+        if (this.checking == false) {
+          this.reviews.dispatch(new Review { resolved: false, slug: "" });
+          this.checks.dispatch(new Recheck { reason: "cancelled" });
+        }
+      }
+    }
+    this.track(0);
   }
 }

@@ -1,0 +1,45 @@
+import { ArticleRead } from './generated/article-read.nx';
+import { ArticleWrites } from './generated/article-writes.nx';
+import { FavoriteWrites } from './generated/favorite-writes.nx';
+
+class App {
+  constructor(private articles: ArticleWrites, private favorites: FavoriteWrites) {}
+
+  run() {
+    let article = new ArticleRead {
+      id: 1, createdAt: "2026-01-01", updatedAt: "2026-01-02", slug: "abc", title: "test",
+      description: "", description__null: true, body: "body",
+      tags: new List<string> {}, tags__null: false, userId: 2,
+    };
+    if (article.id != 1) { return 1.0; }
+    if (article.description__null == false) { return 1.0; }
+    if (article.tags__null) { return 1.0; }
+    let insert = this.articles.createInsert("abc", "test", "body", 2);
+    if (insert.slug != "abc") { return 1.0; }
+    if (insert.createdAt__present) { return 1.0; }
+    if (insert.tags__present) { return 1.0; }
+    let tags = new List<string> {};
+    let empty = this.articles.setInsert_tags(insert, tags);
+    tags.add("a,b");
+    if (empty.tags.length() != 0) { return 1.0; }
+    if (empty.tags__present == false) { return 1.0; }
+    if (empty.tags__null) { return 1.0; }
+    let blank = this.articles.createUpdate();
+    let other = this.favorites.createUpdate();
+    if (blank.description__present) { return 1.0; }
+    let update = this.articles.setUpdate_title(blank, "new");
+    if (update.title != "new") { return 1.0; }
+    let clear = this.articles.clearUpdate_description(update);
+    if (clear.description__present == false) { return 1.0; }
+    if (clear.description__null == false) { return 1.0; }
+    let value = this.articles.setUpdate_description(clear, "");
+    if (value.description__null) { return 1.0; }
+    if (value.description__present == false) { return 1.0; }
+    let added = this.articles.setUpdate_tags(value, tags);
+    let removed = this.articles.clearUpdate_tags(added);
+    if (removed.tags__null == false) { return 1.0; }
+    if (added.tags[0] != "a,b") { return 1.0; }
+    console.log("ok");
+    return 0.0;
+  }
+}

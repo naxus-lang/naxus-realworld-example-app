@@ -1,0 +1,8 @@
+struct PendingChange {
+  publicId: string;
+  operation: string;
+  target: string;
+  number: int;
+  payload: string;
+  key: string;
+}

@@ -1,0 +1,95 @@
+import { Store } from "@naxus/store/store";
+import { HttpClient } from "@naxus/browser/http-client";
+import { Attempts } from "../articles/attempts.nx";
+import { MultipleArticlesDto } from "contracts/multiple-articles-dto";
+import { VersionedArticleDto } from "contracts/versioned-article-dto";
+import { ActivityState } from "./activity-state.nx";
+import { TrafficChange } from "./traffic-change.nx";
+import { Notice } from "./notice.nx";
+import { ReviewState } from "./review-state.nx";
+
+// The shell may outlive a cancelled editor. Re-read public data only. It
+// cannot prove which write committed, so never consume the saved request here.
+@Component({ selector: "app-review", templateUrl: "./review.html" })
+class ReviewComponent {
+  ticket: int = 0;
+  target: string = "";
+  constructor(private reviews: Store<ReviewState>, private activity: Store<ActivityState>,
+              private http: HttpClient, private attempts: Attempts) {}
+
+  onInit(): void {
+    this.reviews.select(ReviewState.sequence).subscribe(this, n => this.requested(n));
+  }
+
+  requested(n: int): void {
+    if (n > 0) {
+      this.http.cancel(this.ticket);
+      let done = this.reviews.snapshot(ReviewState.resolved);
+      if (done) { this.track(0); }
+      else { this.review(); }
+    }
+  }
+
+  review(): void {
+    let endpoint = this.reviews.snapshot(ReviewState.path);
+    if (endpoint != "") {
+      this.track(this.http.request("GET", endpoint, "", this.inspected));
+    } else { this.article(); }
+  }
+
+  // No response data is handed to another page (or another user).
+  inspected(): void {
+    let status = this.http.status(this.ticket);
+    this.track(0);
+    let note = "再照会に失敗しました";
+    if (status == 200) { note = "現在の状態を再照会しました"; }
+    if (status == 404) { note = "対象は見つかりません"; }
+    this.activity.dispatch(new Notice { message: note + "。送信結果は未確認です。再送は手動です" });
+  }
+
+  article(): void {
+    let slug = this.reviews.snapshot(ReviewState.slug);
+    this.target = slug;
+    let path = "/api/articles";
+    if (slug != "") { path = this.attempts.path(slug); }
+    if (path != "") {
+      this.track(this.http.request("GET", path, "", this.loaded));
+    } else { this.track(0); }
+  }
+
+  loaded(): void {
+    let result = this.inspect();
+    this.track(0);
+    let message = result + "。送信結果は未確認です。再送前に記事をご確認ください";
+    this.activity.dispatch(new Notice { message: message });
+  }
+
+  inspect(): string {
+    let status = this.http.status(this.ticket);
+    if (status == 404) { return "対象の記事は見つかりません"; }
+    if (status != 200) { return "記事の再取得に失敗しました"; }
+    if (this.http.contentType(this.ticket) != "application/json") { return "記事の応答形式が不正です"; }
+    let raw = this.http.body(this.ticket);
+    if (this.target == "") {
+      let page = Json.decodeStrict<MultipleArticlesDto>(raw);
+      if (Json.peekDecodeOk()) {
+        if (page.articlesCount >= 0) { return "一覧を再照会しました（全" + this.http.decimal(page.articlesCount) + "件）"; }
+      }
+    } else {
+      let data = Json.decodeStrict<VersionedArticleDto>(raw);
+      if (Json.peekDecodeOk()) {
+        if (data.article.slug == this.target) {
+          if (data.version > 0) { return "記事の現在の版は " + this.http.decimal(data.version) + " です"; }
+        }
+      }
+    }
+    return "記事を確認できませんでした";
+  }
+
+  track(next: int): void {
+    this.activity.dispatch(new TrafficChange { previous: this.ticket, next: next });
+    this.ticket = next;
+  }
+
+  onDestroy(): void { this.track(0); }
+}
