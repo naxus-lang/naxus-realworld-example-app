@@ -2,9 +2,25 @@ import { SessionDto } from "contracts/session-dto";
 import { HttpClient } from "@naxus/browser/http-client";
 import { SessionStorage } from "@naxus/browser/session-storage";
 import { CurrentUserDto } from "contracts/current-user-dto";
+import { PendingArticle } from "./pending-article.nx";
 
 class Attempts {
   constructor(private http: HttpClient, private storage: SessionStorage) {}
+
+  // Keep a pre-upgrade entry in its original slot until the same user
+  // resolves it. Copying it would reset its expiry time.
+  slot(base: string, actor: string): string {
+    let own = base + "." + actor;
+    if (this.has(own)) { return own; }
+    let raw = this.saved(base);
+    if (raw != "") {
+      let prior = Json.decodeStrict<PendingArticle>(raw);
+      if (Json.peekDecodeOk()) {
+        if (prior.publicId == actor) { return base; }
+      }
+    }
+    return own;
+  }
 
   has(slot: string): boolean {
     let value = this.storage.read(slot);

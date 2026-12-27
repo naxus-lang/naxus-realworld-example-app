@@ -44,7 +44,7 @@ class CreateArticleComponent {
   resultAuthor: string = "";
   resultTags: string = "";
 
-  slot: string = "rw.create.1";
+  slot: string = "";
   retryable: boolean = false;
   constructor(private errorText: ErrorText, private inputs: TextInput, private router: Router, private paths: PathPart, private reviews: Store<ReviewState>, private checks: Store<CheckState>, private activity: Store<ActivityState>, private http: HttpClient, private attempts: Attempts) {}
 
@@ -55,6 +55,7 @@ class CreateArticleComponent {
   }
 
   onInit(): void {
+    this.slot = this.attempts.slot("rw.create.1", this.actor);
     this.retryable = this.attempts.has(this.slot);
     if (this.retryable) { this.message = "結果が未確認の操作があります。自動では再送しません"; }
   }
@@ -62,6 +63,7 @@ class CreateArticleComponent {
   finish(): void {
     this.reviews.dispatch(new Review { resolved: true, slug: "" });
     this.attempts.forget(this.slot);
+    this.slot = "rw.create.1." + this.actor;
     this.retryable = false;
   }
 

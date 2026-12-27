@@ -6,7 +6,7 @@
 
 |GET のパス|認証|200 の内容|
 |---|---|---|
-|/api/tags|不要|tags。固定入力の重複を除いた tag1、tag2、tag3 です。|
+|/api/tags|不要|tags。記事のタグを重複なく UTF-16 順に返します。記事がない場合は空配列です。|
 |/api/articles|任意|articles、articlesCount。tag、author、favorited とページ指定を受け取ります。|
 |/api/articles/feed|必須|フォローしている利用者の記事です。offset、limit だけを受け取ります。|
 |/api/articles/:slug|任意|version、article。記事がなければ404です。|
@@ -43,7 +43,7 @@
 
 ## 固定コミットとの差と試験
 
-2a8ad33 の公開 GET は閲覧者の情報を設定するガードを通らず、ログイン中でも個人の状態が false になります。固定版は有効期限内の access があれば refresh の失効後も保護操作を受け付けます。移植版は現在のセッションを確認します。固定版のコメント削除は番号と投稿者だけを検査します。移植版は URL の記事とコメントの対応も検査し、不一致なら404にします。固定版のタグは DB から取得します。移植版では固定入力を維持します。
+2a8ad33 の公開 GET は閲覧者の情報を設定するガードを通らず、ログイン中でも個人の状態が false になります。固定版は有効期限内の access があれば refresh の失効後も保護操作を受け付けます。移植版は現在のセッションを確認します。固定版のコメント削除は番号と投稿者だけを検査します。移植版は URL の記事とコメントの対応も検査し、不一致なら404にします。M27.11 で[タグの取得](../apps/server/tags/tag-source.nx)を PostgreSQL に接続しました。記事の作成・削除は次の GET に反映されます。
 
 ~~~sh
 python3 -B tools/check_api.py
@@ -51,4 +51,4 @@ python3 -B tools/check_identity.py
 python3 -B tools/check_article_replay.py
 ~~~
 
-[API 試験](../tools/check_api.py)は Debug・Release の各1・4ワーカーで、[27操作と5状態](../tools/api_matrix.py)、[入力、再送と同時実行](../tools/api_replay.py)、[確定後の応答喪失と再起動](../tools/api_outages.py)を確認します。--quick は Debug の1ワーカーだけです。試験専用のトリガーが変更された表名と操作だけを数えます。固定コミットとの比較では保留なしの登録と認可拒否を使い、登録成功・失効・更新と Chrome は現行の認証と記事の試験で別に扱います。[旧通信試験](transport.md)は一時コピーで 4c8d0dc を使います。
+[API 試験](../tools/check_api.py)は Debug・Release の各1・4ワーカーで、[27操作と5状態](../tools/api_matrix.py)、[入力、再送と同時実行](../tools/api_replay.py)、[確定後の応答喪失と再起動](../tools/api_outages.py)を確認します。--quick は Debug の1ワーカーだけです。試験専用のトリガーが変更された表名と操作だけを数えます。27操作の一覧では保留なしの登録と認可拒否を調べます。[コントローラー64件の比較](../tools/api_parity.py)では署名済みの保留からの登録、本人失効時の拒否、記事や設定の変更も検査します。Chrome を使う復旧手順は[統合と障害復旧](recovery.md)を参照してください。[旧通信試験](transport.md)は一時コピーで 4c8d0dc を使います。

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import threading
 
 import boundaries
+from article_db import database
 from check_workspace import PROFILES, ROOT, build, copy_workspace
 from tags_server import Gateway, gateway, get, native
 
@@ -106,7 +107,7 @@ def assert_native(port, expected):
     assert get(port, "/api/tags/other")[0] == 404
 
 
-def browser(root, profile, port, tab, until, chrome):
+def browser(root, profile, port, tab, until, chrome, sql):
     with gateway(root, profile, port, Faults) as web:
         web.fault = None
         with tab(chrome, root / "chrome", web.origin + "/ja") as ev:
@@ -134,15 +135,12 @@ def browser(root, profile, port, tab, until, chrome):
                 wait("window.settled")
 
             success(NORMAL)
-            # Recompile only disposable Native inputs, retaining the same JS,
-            # document and request path across all three actual HTTP replies.
-            for values, expected in [([], []), (UNICODE, ORDERED)]:
-                with source_case(profile, values) as alternative:
-                    assert_native(alternative, expected)
-                    web.api = alternative
-                    click("再取得")
-                    success(expected)
-            web.api = port
+            # Keep JS, Native and the document alive while changing the rows.
+            for values, expected in [([], []), (UNICODE, ORDERED), (NORMAL, NORMAL)]:
+                set_tags(sql, values)
+                assert_native(port, expected)
+                click("再取得")
+                success(expected)
             kept = ["同じ", 'a:"b\\c', "", "e\u0301", "𠮷", "同じ", "改行\nあり", "<strong>"]
             web.fault = (200, MIME, json.dumps({"tags": kept}).encode())
             click("再取得")
@@ -231,19 +229,9 @@ def browser(root, profile, port, tab, until, chrome):
             print(profile, "cancel before headers and during body, replacement, disposal, timeout and recovery OK", flush=True)
 
 
-@contextmanager
-def source_case(profile, values):
-    with TemporaryDirectory() as folder:
-        root = Path(folder).resolve()
-        copy_workspace(root, fixture=False)
-        source = root / "apps/server/tags/tag-source.nx"
-        original = source.read_text()
-        start = original.index("    values.add(")
-        end = original.index("    return this.sorted", start)
-        inputs = "".join(f'    values.add("{value}");\n' for value in values)
-        source.write_text(original[:start] + inputs + original[end:])
-        with native(root, profile) as port:
-            yield port
+def set_tags(sql, values):
+    raw = json.dumps(values, ensure_ascii=False).replace("'", "''")
+    sql(f"""UPDATE realworld."Article" SET tags=ARRAY(SELECT json_array_elements_text('{raw}'::json))""")
 
 
 def main():
@@ -260,9 +248,14 @@ def main():
             root = Path(folder).resolve()
             copy_workspace(root, fixture=False)
             build(root, "client", profile)
-            with native(root, profile) as port:
+            with database(args.compiler) as (db, env), native(root, profile, env) as port:
+                assert_native(port, [])
+                for bad in ("ARRAY['tag1',NULL]", "ARRAY[['tag1'],['tag2']]"):
+                    db.sql(f'UPDATE realworld."Article" SET tags={bad}')
+                    assert get(port)[0] == 503
+                set_tags(db.sql, ["tag2", "tag1", "tag2", "tag3"])
                 assert_native(port, NORMAL)
-                browser(root, profile, port, dev["tab"], dev["until"], args.chrome)
+                browser(root, profile, port, dev["tab"], dev["until"], args.chrome, db.sql)
             print(profile, "Native GET /api/tags normal, empty, Unicode, unique UTF-16 order OK", flush=True)
 
 

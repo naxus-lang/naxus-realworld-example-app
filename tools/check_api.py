@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from api_matrix import matrix
+from api_parity import contracts
 from api_outages import cut_comments, lost_results
 from api_replay import validate, visibility, replay, deadlines, races
 from article_db import COMPILER, database
@@ -26,6 +27,7 @@ def run(profile, count):
             visibility(port, db.sql)
             replay(port, db.sql)
             deadlines(port, db.sql)
+            contracts(port, keys, db.sql)
             races(port, db)
             lost_results(root, profile, port, keys, db.sql)
         cut_comments(root, profile, db, env, keys)

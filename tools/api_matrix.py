@@ -213,7 +213,7 @@ def matrix(port, keys, sql):
                         assert result["errorCode"] == ("FORBIDDEN" if status == 403 else "UNAUTHORIZED")
                         continue
                     if url == "/api/tags":
-                        assert result == {"tags": ["tag1", "tag2", "tag3"]}
+                        assert result == {"tags": (["a"] if valid else []) + ["tag1", "tag2", "tag3"]}
                     if url == SETTINGS:
                         shape(result)
                         assert result["user"]["email"] == ("peer" if owner else "writer") + "@example.invalid"

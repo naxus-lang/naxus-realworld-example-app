@@ -1,16 +1,14 @@
 import { Controller } from "@naxus/http/controller";
 import { Get } from "@naxus/http/get";
-import { HttpResponse } from "@naxus/http/http-response";
-import { TagsDto } from "contracts/tags-dto";
+import { ArticleWrite } from "../article-write.nx";
 import { TagSource } from "./tag-source.nx";
 
 @Controller("/api")
 class TagsController {
-  constructor(private source: TagSource) {}
+  constructor(private source: TagSource, private write: ArticleWrite) {}
 
   @Get("/tags")
   list() {
-    let result = this.source.read();
-    return new HttpResponse { status: 200.0, body: Json.encode(result), contentType: "application/json" };
+    return this.write.response(this.source.read(), 200.0);
   }
 }

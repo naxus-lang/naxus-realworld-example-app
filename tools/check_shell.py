@@ -319,7 +319,7 @@ def exercises(web, db, ev, call, until, capture):
     assert count("GET", "/api/articles") == before + 1
     assert count("POST", "/api/articles") == writes + 1
     assert db.sql("""SELECT count(*) FROM realworld."Article" WHERE title='画面を離れた投稿'""") == "1"
-    assert ev("!!sessionStorage.getItem('rw.create.1')")
+    assert ev("!!sessionStorage.getItem('rw.create.1.fixture-writer-id')")
     click(".notice button")
     wait("!document.querySelector('.notice')")
     ev("history.back()")
@@ -372,7 +372,7 @@ def exercises(web, db, ev, call, until, capture):
     print("late authenticated read ignored, expired session clears protected page, 390px layout, final counters", ev("audit"), flush=True)
 
 
-def run(profile, args, exercise=exercises, title="shell", on_event=None):
+def run(profile, args, exercise=exercises, title="shell", on_event=None, *, handler=Observe):
     sys.path.insert(0, str(COMPILER / "scripts/bootstrap"))
     dev = run_path(str(COMPILER / "scripts/bootstrap/test-dev.py"))
     with TemporaryDirectory() as tmp, database() as (db, env), issuer() as keys:
@@ -380,7 +380,7 @@ def run(profile, args, exercise=exercises, title="shell", on_event=None):
         copy_workspace(root, fixture=False)
         workers(root, COMPILER, 4)
         build(root, "client", profile)
-        with authenticated(root, profile, env, keys) as (port, _), gateway(root, profile, port, Observe) as web:
+        with authenticated(root, profile, env, keys) as (port, _), gateway(root, profile, port, handler) as web:
             keys.oauth.provider.origin = web.origin
             web.pause, web.faults, web.traffic, web.timeouts = {}, {}, [], 0
             web.initial, web.damage = [], None

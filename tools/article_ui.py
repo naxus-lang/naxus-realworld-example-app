@@ -111,8 +111,11 @@ def browser(root, profile, api, db, args, keys):
             original = web.results[0]
             slug = json.loads(original[1])["article"]["slug"]
             assert stored(first[2])=="1" and first[1] == "/api/articles?expectedActor=fixture-writer-id"
-            assert ev("sessionStorage.getItem('rw.create.1').includes('publicId')")
-            assert not ev("/access-token|refresh-token|csrf-session-id|XSRF-TOKEN/.test(sessionStorage.getItem('rw.create.1'))")
+            assert ev("sessionStorage.getItem('rw.create.1.fixture-writer-id').includes('publicId')")
+            assert not ev("/access-token|refresh-token|csrf-session-id|XSRF-TOKEN/.test(sessionStorage.getItem('rw.create.1.fixture-writer-id'))")
+            # Simulate the pre-upgrade slot without extending its expiry.
+            ev("""sessionStorage.setItem('rw.create.1',sessionStorage.getItem('rw.create.1.fixture-writer-id'));
+                  sessionStorage.removeItem('rw.create.1.fixture-writer-id');true""")
             # Reload the page. No pending operation is sent by mounting a component.
             call("Page.reload",ignoreCache=True)
             wait("Number(sessionStorage.loads)>=2")
@@ -123,6 +126,7 @@ def browser(root, profile, api, db, args, keys):
             click("同じ操作を再送")
             see("HTTP 201")
             assert web.writes[-1]==first and web.results[-1]==original
+            assert not ev("!!sessionStorage.getItem('rw.create.1')")
             assert ev("document.querySelector('.editor .slug').textContent")==slug
             assert ev("document.querySelector('#title').value")=="別の下書き"
             for k,v in [("title","画面の投稿"),("body","本文"),("description","比較")]:
@@ -170,7 +174,7 @@ def browser(root, profile, api, db, args, keys):
             assert web.writes[-1][2]!=rejected[2] and web.writes[-1][3]=="2"
             field("editTitle","後から入力")
             click("同じ操作を再送")
-            see("HTTP 200")
+            see("最新版を取得しました")
             assert web.writes[-1]==web.writes[-2] and web.results[-1]==web.results[-2]
             assert ev("document.querySelector('.edit h2').innerText")=="保持する下書き"
             assert ev("document.querySelector('.edit .body').innerText")=="新しい本文"

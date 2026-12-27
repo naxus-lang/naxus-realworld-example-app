@@ -1,6 +1,6 @@
 # Naxus RealWorld Example App
 
-M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-realworld-example-app) の全機能を Naxus Web、Naxus Native、PostgreSQL に移植します。M27.5 では[認証とセッション](docs/auth.md)を PostgreSQL に接続し、[記事の作成・編集・削除と再送](docs/articles.md)で本人と権限を再確認します。ローカル起動では隔離した署名発行者と一時 DB を使います。Google への実接続と外部配備は未検証です。タグ一覧は固定データです。M27.6 では[サーバーの全27操作](docs/server.md)を接続しました。M27.7 の[Web 共通部](docs/web.md)では直接 URL、履歴、本人確認、通信中表示、通知と共通エラーを扱います。M27.8 で[各画面とフォーム](docs/web.md#入力と操作)を接続しました。M27.9 の[ルート単位の初期 HTML と接続](docs/initial.md)には Node.js 26 と同じ Naxus Web ビルドを使います。M27.10 の[英日表示、記事と解析](docs/content.md)は /ja と /en で確認できます。
+M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-realworld-example-app) の全機能を Naxus Web、Naxus Native、PostgreSQL に移植します。M27.5 では[認証とセッション](docs/auth.md)を PostgreSQL に接続し、[記事の作成・編集・削除と再送](docs/articles.md)で本人と権限を再確認します。ローカル起動では隔離した署名発行者と一時 DB を使います。Google への実接続と外部配備は未検証です。M27.6 では[サーバーの全27操作](docs/server.md)を接続しました。M27.7 の[Web 共通部](docs/web.md)では直接 URL、履歴、本人確認、通信中表示、通知と共通エラーを扱います。M27.8 で[各画面とフォーム](docs/web.md#入力と操作)を接続しました。M27.9 の[ルート単位の初期 HTML と接続](docs/initial.md)には Node.js 26 と同じ Naxus Web ビルドを使います。M27.10 の[英日表示、記事と解析](docs/content.md)は /ja と /en で確認できます。M27.11 の[統合と障害復旧](docs/recovery.md)では DB の停止・復帰、本人交代と再送後の最新版を確認します。
 
 ## 移植の基準
 
@@ -31,6 +31,7 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
     python3 -B tools/check_shell.py
     python3 -B tools/check_screens.py
     python3 -B tools/check_tags.py
+    python3 -B tools/check_recovery.py
 
 [初期表示の試験](tools/check_routes.py)では、ブラウザが JS を読み込む前後の DOM、操作、利用者ごとの GET 回数、初期値が壊れたときの復旧を確認します。
 
@@ -65,7 +66,7 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
 
     python3 tools/probe_tags.py
 
-[Native のデータ源](apps/server/tags/tag-source.nx) で TagsDto を組み立てるときは、リストをフィールド内で初期化します。
+[共有 DTO の試験](tools/probe_tags.py)と同じく、TagsDto を組み立てるときはリストをフィールド内で初期化できます。
 
 ~~~nx
 let result = new TagsDto { tags: new List<string> {} };
@@ -79,6 +80,8 @@ M27.2 の通常のアプリ本体では所有するリストを返す関数の�
 ### GET /api/tags の契約
 
 移植元（2a8ad33）の NestJS で Prisma と認証をモックにし、実際の api 接頭辞を付けてループバックで3件を照合しました。HTTP 200 の JSON オブジェクトで `tags` は必須の文字列配列です。記事なしでは `{"tags":[]}`、重複のある入力では `{"tags":["tag1","tag2","tag3"]}` でした。サーバーは Set と引数なしの sort() を使い、重複を取り除いて UTF-16 のコード単位で整列します。空文字や正規化形式の違いを保持し、𠮷 が U+E000 より先になることも確認しました。DTO 自体は整列や重複除去を行いません。
+
+[Native のデータ源](apps/server/tags/tag-source.nx)は PostgreSQL の記事からタグを抽出し、重複を除いて同じ順序で JSON に集約します。記事の作成・削除は次回の取得に反映されます。DB での読み取りに失敗した場合や配列が多次元または null 要素を含む場合は503を返します。
 
 [タグ画面](apps/client/tags/tags-component.nx) は HTTP 200 と application/json を確認し、完了処理の中で `Json.decode<TagsDto>` に元の本文を渡します。直後に `Json.peekDecodeError()` を読み、成功したときだけ表示用のリストをまとめて交換します。重複や空文字をそのまま扱うため、表示行の識別には配列の位置を使います。
 
@@ -166,7 +169,7 @@ Naxus 版の旧通信試験で使う M27.3 の 4c8d0dc を一時コピーに復�
 | M27.8 | フォームと各画面 | [Chrome と一時 DB](tools/check_screens.py)で絞り込み・履歴、記事、コメント、フォロー、お気に入り、設定、IME、入力保持と再送を検証しました。 |
 | M27.9 | app.routes.server.ts | [初期 HTML と Hydration](docs/initial.md)、CSR、二重取得、復旧と利用者ごとの分離を Chrome と一時 DB で検証しました。 |
 | M27.10 | 英日 URL、翻訳、Markdown、SEO、同意と解析 | [英日の配信、OG 画像とメタ情報、サイトマップ、同意の変更](docs/content.md)をローカルで検証しました。 |
-| M27.11 | 単体・統合・E2E | 正常、拒否、DB 停止、応答喪失、競合、再接続後の表示・API・DB を照合します。 |
+| M27.11 | 単体・統合・E2E | [統合と障害復旧](docs/recovery.md)で、権限、DB 停止、応答喪失、競合、再接続後の画面・API・DB と再送記録を照合します。 |
 | M27.12 | 同じデータと操作での両版の性能 | ビルド、転送量、初期表示、操作、SSR、API、CPU、メモリを測ります。M26 回帰検査は別に行います。 |
 | M27.13 | 5ワークフローと Terraform | CI、プレビュー、移行、GCP、監視、切り戻しを対象とし、外部での検証状況を分けて記録します。 |
 

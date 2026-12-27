@@ -55,7 +55,8 @@ def copy_transport_fixture(root):
     article application is exercised separately by check_article_replay.py.
     """
     copy_workspace(root, fixture=False)
-    for rel in ("apps/server/favorite-article/favorite-article-controller.nx",
+    for rel in ("apps/server/tags/tag-source.nx", "apps/server/tags/tags-controller.nx",
+                "apps/server/favorite-article/favorite-article-controller.nx",
                 "apps/server/main.nx", "apps/server/article-write.nx", "apps/server/auth/auth-controller.nx",
                 "apps/server/auth/session-cookies.nx", "apps/server/auth/registration-controller.nx",
                 "apps/client/tags/tags.html", "apps/client/auth/register.html", "apps/client/articles/article-row.nx",

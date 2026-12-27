@@ -53,8 +53,9 @@ class EditArticleComponent {
   resultDescription: string = "";
   resultBody: string = "";
 
-  slot: string = "rw.edit.1";
+  slot: string = "";
   retryable: boolean = false;
+  replaying: boolean = false;
   constructor(private errorText: ErrorText, private router: Router, private paths: PathPart, private reviews: Store<ReviewState>, private checks: Store<CheckState>, private activity: Store<ActivityState>, private http: HttpClient, private attempts: Attempts) {}
 
   detail(): void {
@@ -65,6 +66,7 @@ class EditArticleComponent {
 
   onInit(): void {
     this.slug = this.initial;
+    this.slot = this.attempts.slot("rw.edit.1", this.actor);
     this.retryable = this.attempts.has(this.slot);
     if (this.retryable) {
       this.message = "結果が未確認の操作があります。自動では再送しません";
@@ -77,6 +79,7 @@ class EditArticleComponent {
   finish(): void {
     this.reviews.dispatch(new Review { resolved: true, slug: "" });
     this.attempts.forget(this.slot);
+    this.slot = "rw.edit.1." + this.actor;
     this.retryable = false;
   }
 
@@ -197,6 +200,7 @@ class EditArticleComponent {
       key = this.attempts.keep(this.slot, user, this.method, this.target, this.expected, this.pending);
     }
     if (key == "") { this.message = "再送用の記録を作成できないため送信していません"; return 0; }
+    this.replaying = this.retryable;
     this.retryable = true;
     let path = this.attempts.path(this.target);
     if (path == "") { return 0; }
@@ -263,6 +267,14 @@ class EditArticleComponent {
     } else {
       this.track(0);
       if (this.retryable) { this.reconcile(); }
+      // A replay returns the original acknowledgement. A later writer may
+      // already have advanced the article. Only a fresh edit GET can rebase.
+      if (this.replaying) {
+        this.replaying = false;
+        if (ok == 1) {
+          if (this.method == "PUT") { this.latest(); }
+        }
+      }
     }
   }
 
@@ -331,7 +343,10 @@ class EditArticleComponent {
       if (this.http.decimal(result.version - 1) != this.expected) { return 0; }
     }
     if (article.favoritesCount < 0) { return 0; }
-    if (this.reading == false) { this.finish(); }
+    if (this.reading == false) {
+      this.finish();
+      if (this.replaying) { return 1; }
+    }
     if (this.slug != this.target) { this.message = "対象が変わったため表示を維持しました"; return 0; }
     this.version = this.http.decimal(result.version);
     this.resultSlug = article.slug;

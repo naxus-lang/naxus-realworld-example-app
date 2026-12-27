@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
 from tempfile import TemporaryDirectory
+import os
 import shutil
 import subprocess
 
@@ -49,7 +50,10 @@ def prune_tool(sdk, root, profile):
 def database(compiler=COMPILER):
     support = run_path(str(compiler / "scripts/bootstrap/test-pg-deployment.py"))
     sdk = Path(shutil.which("naxus")).resolve().parents[1]
-    with TemporaryDirectory() as tmp, support["cluster"](53810) as (env, sql):
+    port = int(os.environ.get("RW_TEST_PGPORT", "53810"))
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid RW_TEST_PGPORT")
+    with TemporaryDirectory() as tmp, support["cluster"](port) as (env, sql):
         support["setup"](sql)
         project = support["Project"](sdk, Path(tmp), env)
         support["privileges"](project)
