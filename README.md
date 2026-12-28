@@ -1,5 +1,7 @@
 # Naxus RealWorld Example App
 
+[Report an issue / 不具合・改善の報告](https://github.com/naxus-lang/naxus-docs/issues) · 公開できる最小例と対象リポジトリを記載してください。
+
 M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-realworld-example-app) の全機能を Naxus Web、Naxus Native、PostgreSQL に移植します。M27.5 では[認証とセッション](docs/auth.md)を PostgreSQL に接続し、[記事の作成・編集・削除と再送](docs/articles.md)で本人と権限を再確認します。ローカル起動では隔離した署名発行者と一時 DB を使います。Google への実接続と外部配備は未検証です。M27.6 では[サーバーの全27操作](docs/server.md)を接続しました。M27.7 の[Web 共通部](docs/web.md)では直接 URL、履歴、本人確認、通信中表示、通知と共通エラーを扱います。M27.8 で[各画面とフォーム](docs/web.md#入力と操作)を接続しました。M27.9 の[ルート単位の初期 HTML と接続](docs/initial.md)には Node.js 26 と同じ Naxus Web ビルドを使います。M27.10 の[英日表示、記事と解析](docs/content.md)は /ja と /en で確認できます。M27.11 の[統合と障害復旧](docs/recovery.md)では DB の停止・復帰、本人交代と再送後の最新版を確認します。
 
 ## 移植の基準
