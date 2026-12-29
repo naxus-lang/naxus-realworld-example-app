@@ -28,12 +28,15 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
 [起動スクリプト](tools/tags_server.py) は一時 Workspace と専用 PostgreSQL を用意し、[移行 CLI](docs/migrations.md) で2版を適用してから開発用のデータを作ります。ブラウザからの API 要求は同じオリジンの中継を通して Native サーバーに送ります。HTTP サーバー自体は移行を実行しません。起動中は1分ごとに期限処理を1回実行します。
 
     python3 -B tools/check_translations.py --upstream "$HOME/Projects/angular-nestjs-realworld-example-app"
+    python3 -B tools/check_http_segments.py
     python3 -B tools/check_content.py
     python3 -B tools/check_routes.py
     python3 -B tools/check_shell.py
     python3 -B tools/check_screens.py
     python3 -B tools/check_tags.py
     python3 -B tools/check_recovery.py
+
+[パス要素の試験](tools/check_http_segments.py)は、単独のドットや符号化できない入力でリクエストが発生しないこと、記事・プロフィール・コメントのパスと `expectedActor` の復元を確認します。隣接する `naxus/compiler` の試験ツールと Chrome を使い、DB は不要です。
 
 [初期表示の試験](tools/check_routes.py)では、ブラウザが JS を読み込む前後の DOM、操作、利用者ごとの GET 回数、初期値が壊れたときの復旧を確認します。
 

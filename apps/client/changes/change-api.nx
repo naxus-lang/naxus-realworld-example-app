@@ -42,8 +42,8 @@ class ChangeApi {
 
   readPath(op: string, target: string): string {
     if (op == "settings") { return "/api/user"; }
-    if (this.paths.allowed(target) == false) { return ""; }
-    let part = this.http.segment(target);
+    let part = this.paths.encoded(target);
+    if (part == "") { return ""; }
     if (this.profile(op)) { return "/api/profiles/" + part; }
     let article = "/api/articles/" + part;
     if (op == "favorite") { return article; }

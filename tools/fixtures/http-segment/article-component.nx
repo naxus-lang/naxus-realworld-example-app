@@ -1,0 +1,33 @@
+import { ReaderComponent } from "./reader-component.nx";
+import { CommentsComponent } from "../comments/comments-component.nx";
+import { EditArticleComponent } from "../edit-article/edit-article-component.nx";
+import { FavoriteArticleComponent } from "../favorite-article/favorite-article-component.nx";
+import { Attempts } from "../articles/attempts.nx";
+import { ChangeApi } from "../changes/change-api.nx";
+
+@Component({ selector: "page-article", templateUrl: "./article.html" })
+class ArticleComponent {
+  value: string = "";
+  kind: string = "";
+  article: string = "";
+  favorite: string = "";
+  profile: string = "";
+  query: string = "";
+
+  constructor(private attempts: Attempts, private changes: ChangeApi) {}
+
+  show(): void {
+    this.paths();
+    this.kind = "article";
+  }
+
+  paths(): void {
+    this.article = this.attempts.path(this.value);
+    this.favorite = this.changes.path("favorite", this.value, 0);
+    this.profile = this.changes.path("follow", this.value, 0);
+  }
+
+  person(): void { this.kind = "profile"; }
+  hide(): void { this.kind = ""; }
+  bind(): void { this.query = this.attempts.bound("/api/articles", this.value); }
+}

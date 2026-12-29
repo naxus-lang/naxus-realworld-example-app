@@ -102,15 +102,23 @@ class ReaderComponent {
 
   load(): void {
     this.http.cancel(this.ticket);
-    this.error = "";
-    let path = "/api/articles/";
-    if (this.kind == "profile") { path = "/api/profiles/"; }
-    // Keep the public detail and its child list alive during a viewer read.
-    this.waiting = true;
-    if (this.available) { this.waiting = false; }
     this.member = false;
-    this.track(this.http.request("GET", path + this.http.segment(this.target), "", this.loaded));
-    if (this.ticket == 0) { this.error = "network"; this.waiting = false; }
+    let part = this.http.segment(this.target);
+    if (part == "") {
+      this.track(0);
+      this.available = false;
+      this.waiting = false;
+      this.error = "404";
+    } else {
+      this.error = "";
+      let path = "/api/articles/";
+      if (this.kind == "profile") { path = "/api/profiles/"; }
+      // Keep the public detail and its child list alive during a viewer read.
+      this.waiting = true;
+      if (this.available) { this.waiting = false; }
+      this.track(this.http.request("GET", path + part, "", this.loaded));
+      if (this.ticket == 0) { this.error = "network"; this.waiting = false; }
+    }
   }
 
   loaded(): void {

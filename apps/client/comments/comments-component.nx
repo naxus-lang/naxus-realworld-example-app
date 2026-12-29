@@ -114,9 +114,14 @@ class CommentsComponent {
 
   reload(): void {
     this.http.cancel(this.ticket);
-    this.message = "コメントを読み込み中";
-    let path = "/api/articles/" + this.http.segment(this.slug) + "/comments";
-    this.track(this.http.request("GET", path, "", this.loaded));
+    let part = this.http.segment(this.slug);
+    if (part == "") {
+      this.track(0);
+    } else {
+      this.message = "コメントを読み込み中";
+      let path = "/api/articles/" + part + "/comments";
+      this.track(this.http.request("GET", path, "", this.loaded));
+    }
     if (this.ticket == 0) { this.message = "コメントの読み込みに失敗しました"; }
   }
 

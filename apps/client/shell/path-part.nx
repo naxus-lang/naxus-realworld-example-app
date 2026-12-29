@@ -6,15 +6,18 @@ class PathPart {
   constructor(private http: HttpClient) {}
 
   allowed(value: string): boolean {
-    let part = this.http.segment(value);
-    if (part == "") { return false; }
-    if (part == ".") { return false; }
-    if (part == "..") { return false; }
-    if (part.contains("%2F")) { return false; }
-    if (part.contains("%5C")) { return false; }
-    if (part.contains("%0")) { return false; }
-    if (part.contains("%1")) { return false; }
-    if (part.contains("%7F")) { return false; }
+    if (this.encoded(value) == "") { return false; }
     return true;
+  }
+
+  encoded(value: string): string {
+    let part = this.http.segment(value);
+    if (part == "") { return ""; }
+    if (part.contains("%2F")) { return ""; }
+    if (part.contains("%5C")) { return ""; }
+    if (part.contains("%0")) { return ""; }
+    if (part.contains("%1")) { return ""; }
+    if (part.contains("%7F")) { return ""; }
+    return part;
   }
 }

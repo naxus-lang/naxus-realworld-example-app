@@ -203,7 +203,10 @@ class ChangeComponent {
     if (id == "") { return 0; }
     if (this.pending) {
       if (this.restore() == false) { return 0; }
-    } else {
+    }
+    let path = this.api.path(this.operation, this.target, this.number);
+    if (path == "") { this.message = "この対象には操作できません"; return 0; }
+    if (this.pending == false) {
       this.key = this.api.keep(id, this.operation, this.target, this.number, this.payload);
       if (this.key == "") { this.message = "記録を保存できないため送信しませんでした"; return 0; }
       this.pending = true;
@@ -211,7 +214,6 @@ class ChangeComponent {
     this.reviews.dispatch(new InspectChange { path: "" });
     this.phase = "write";
     this.message = "送信中";
-    let path = this.api.path(this.operation, this.target, this.number);
     this.track(this.http.writeHeaders(this.api.method(this.operation), this.attempts.bound(path, id),
       this.payload, "Idempotency-Key", this.key, "", "", this.loaded));
     if (this.ticket == 0) { this.unknown(); }

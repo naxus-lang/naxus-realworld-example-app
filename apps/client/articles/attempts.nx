@@ -64,14 +64,12 @@ class Attempts {
   // The server treats this only as a precondition. It still derives the
   // actor from the verified session and checks it inside the transaction.
   bound(path: string, publicId: string): string {
-    return path + "?expectedActor=" + this.http.segment(publicId);
+    return path + "?expectedActor=" + this.http.queryPart(publicId);
   }
 
   path(slug: string): string {
     let part = this.http.segment(slug);
     if (part == "") { return ""; }
-    if (part == ".") { return ""; }
-    if (part == "..") { return ""; }
     if (part.contains("%00")) { return ""; }
     return "/api/articles/" + part;
   }

@@ -31,8 +31,6 @@ class FavoriteArticleComponent {
       let part = this.http.segment(this.slug);
       let valid = true;
       if (part == "") { valid = false; }
-      if (part == ".") { valid = false; }
-      if (part == "..") { valid = false; }
       if (part.contains("%00")) { valid = false; }
       if (valid) {
         this.target = this.slug;

@@ -1,0 +1,16 @@
+<input id="raw" [(value)]="value">
+<button id="show" (click)="show()">Article</button>
+<button id="paths" (click)="paths()">Paths</button>
+<button id="person" (click)="person()">Profile</button>
+<button id="hide" (click)="hide()">Hide</button>
+<button id="bind" (click)="bind()">Query</button>
+<p id="article">{{ article }}</p>
+<p id="favorite">{{ favorite }}</p>
+<p id="profile">{{ profile }}</p>
+<p id="query">{{ query }}</p>
+@if (kind != "") {
+  <app-reader [kind]="kind" [target]="value"></app-reader>
+  @if (kind == "article") { <app-comments [slug]="value"></app-comments> }
+}
+@if (kind == "") { <app-edit-article actor="test"></app-edit-article> }
+<app-favorite-article></app-favorite-article>

@@ -92,17 +92,25 @@ class EditArticleComponent {
 
   retry(): void {
     if (this.ticket == 0) {
-      if (this.retryable) { this.prepare(); }
+      if (this.retryable) {
+        let prior = Json.decodeStrict<PendingArticle>(this.attempts.saved(this.slot));
+        if (Json.peekDecodeOk()) { this.prepare(prior.slug); }
+        else { this.message = "前回の操作を確認できません。同じ利用者で再試行してください"; }
+      }
     }
   }
 
-  prepare(): void {
-    this.preparing = true;
-    this.message = "送信準備中";
-    this.track(this.http.request("GET", "/api/auth/me", "", this.ready));
-    if (this.ticket == 0) {
-      this.preparing = false;
-      this.message = "送信準備ができませんでした";
+  prepare(slug: string): void {
+    if (this.attempts.path(slug) == "") {
+      this.message = "記事の識別子を確認してください";
+    } else {
+      this.preparing = true;
+      this.message = "送信準備中";
+      this.track(this.http.request("GET", "/api/auth/me", "", this.ready));
+      if (this.ticket == 0) {
+        this.preparing = false;
+        this.message = "送信準備ができませんでした";
+      }
     }
   }
 
@@ -165,7 +173,7 @@ class EditArticleComponent {
       this.expected = this.version;
       this.method = method;
       this.pending = payload;
-      this.prepare();
+      this.prepare(this.target);
     }
     return 1;
   }
@@ -196,14 +204,15 @@ class EditArticleComponent {
       this.slug = this.target;
       key = prior.key;
       this.pending = prior.payload;
-    } else {
+    }
+    let path = this.attempts.path(this.target);
+    if (path == "") { this.message = "記事の識別子を確認してください"; return 0; }
+    if (this.retryable == false) {
       key = this.attempts.keep(this.slot, user, this.method, this.target, this.expected, this.pending);
     }
     if (key == "") { this.message = "再送用の記録を作成できないため送信していません"; return 0; }
     this.replaying = this.retryable;
     this.retryable = true;
-    let path = this.attempts.path(this.target);
-    if (path == "") { return 0; }
     this.track(this.http.writeHeaders(this.method, this.attempts.bound(path, user), this.pending,
       "Idempotency-Key", key, "Article-Version", this.expected, this.loaded));
     this.message = "送信中";
