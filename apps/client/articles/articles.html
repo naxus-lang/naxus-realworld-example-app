@@ -29,7 +29,7 @@
     <button type="button" (click)="cancel()">検索取消</button>
   }
   @if (mode == "feed") {
-    @if (member == false) { <a [routerLink]="LoginRoute">ログインする</a> }
+    @if (member == false) { <a [routerLink]="/login">ログインする</a> }
   }
   <p role="status">{{ message }}</p>
   @for (issue of issues; track issue.position) {

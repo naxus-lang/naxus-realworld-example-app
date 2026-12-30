@@ -1,13 +1,10 @@
 import { ReviewComponent } from "./shell/review-component.nx";
-import { PrivacyRoute } from "./pages/privacy-route.nx";
-import { AppRoutes } from "./app-routes.nx";
 import { SessionComponent } from "./auth/session-component.nx";
-import { HomeRoute } from "./home-route.nx";
 import { Store } from "@naxus/store/store";
 import { ActivityState } from "./shell/activity-state.nx";
 import { Notice } from "./shell/notice.nx";
 
-@Component({ selector: "app-root", templateUrl: "./app.html", routes: AppRoutes })
+@Component({ selector: "app-root", templateUrl: "./app.html" })
 class AppComponent {
   pending: int = 0;
   notice: string = "";

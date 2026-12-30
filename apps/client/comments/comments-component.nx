@@ -2,9 +2,7 @@ import { TextInput } from "../shell/text-input.nx";
 import { Store } from "@naxus/store/store";
 import { HttpClient } from "@naxus/browser/http-client";
 import { Router } from "@naxus/router/router";
-import { ProfileRoute } from "../pages/profile-route.nx";
 import { UsernameParams } from "../pages/username-params.nx";
-import { LoginRoute } from "../pages/login-route.nx";
 import { PathPart } from "../shell/path-part.nx";
 import { ActivityState } from "../shell/activity-state.nx";
 import { TrafficChange } from "../shell/traffic-change.nx";
@@ -89,7 +87,7 @@ class CommentsComponent {
 
   author(value: string): void {
     if (this.paths.allowed(value)) {
-      this.router.navigate<ProfileRoute>(new UsernameParams { username: value });
+      this.router.navigate("/profile/:username", new UsernameParams { username: value });
     } else { this.validation = "この名前は URL に使用できません"; }
   }
 

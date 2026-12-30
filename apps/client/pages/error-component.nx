@@ -1,5 +1,3 @@
-import { HomeRoute } from "../home-route.nx";
-import { LoginRoute } from "./login-route.nx";
 
 @Component({ selector: "app-error", templateUrl: "./error.html" })
 class ErrorComponent {

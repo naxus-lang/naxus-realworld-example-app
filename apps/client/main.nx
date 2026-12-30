@@ -1,11 +1,13 @@
-import { BrowserApplication } from "@naxus/browser/browser-application";
+import { WebApplication } from "@naxus/app";
+import { WebServer } from "@naxus/web";
 import { AppComponent } from "./app-component.nx";
+import { AppRoutes } from "./app-routes.nx";
 
+@WebApplication({ root: AppComponent, routes: AppRoutes })
 class App {
-  constructor(private ui: BrowserApplication) {}
+  constructor(private web: WebServer) {}
 
   run() {
-    this.ui.mount<AppComponent>("app");
-    return 0.0;
+    return this.web.listen(8080);
   }
 }

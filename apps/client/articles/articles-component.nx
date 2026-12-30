@@ -6,14 +6,11 @@ import { SessionState } from "../shell/session-state.nx";
 import { ListState } from "./list-state.nx";
 import { ListQuery } from "./list-query.nx";
 import { PageNumber } from "./page-number.nx";
-import { LoginRoute } from "../pages/login-route.nx";
 import { PathPart } from "../shell/path-part.nx";
 import { Store } from "@naxus/store/store";
 import { ActivityState } from "../shell/activity-state.nx";
 import { TrafficChange } from "../shell/traffic-change.nx";
-import { ArticleRoute } from "../pages/article-route.nx";
 import { SlugParams } from "../pages/slug-params.nx";
-import { ProfileRoute } from "../pages/profile-route.nx";
 import { UsernameParams } from "../pages/username-params.nx";
 import { Router } from "@naxus/router/router";
 import { HttpClient } from "@naxus/browser/http-client";
@@ -94,12 +91,12 @@ class ArticlesComponent {
 
   open(value: string): void {
     if (this.paths.allowed(value)) {
-      this.router.navigate<ArticleRoute>(new SlugParams { slug: value });
+      this.router.navigate("/article/:slug", new SlugParams { slug: value });
     } else { this.message = "この名前は URL に使用できません"; }
   }
   profile(value: string): void {
     if (this.paths.allowed(value)) {
-      this.router.navigate<ProfileRoute>(new UsernameParams { username: value });
+      this.router.navigate("/profile/:username", new UsernameParams { username: value });
     } else { this.message = "この名前は URL に使用できません"; }
   }
 

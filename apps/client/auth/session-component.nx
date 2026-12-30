@@ -1,12 +1,7 @@
 import { ErrorText } from "../i18n/error-text.nx";
 import { PathPart } from "../shell/path-part.nx";
 import { Router } from "@naxus/router/router";
-import { ProfileRoute } from "../pages/profile-route.nx";
 import { UsernameParams } from "../pages/username-params.nx";
-import { SettingsRoute } from "../pages/settings-route.nx";
-import { LoginRoute } from "../pages/login-route.nx";
-import { EditorRoute } from "../pages/editor-route.nx";
-import { ManageRoute } from "../pages/manage-route.nx";
 import { SessionState } from "../shell/session-state.nx";
 import { Account } from "../shell/account.nx";
 import { CheckState } from "../shell/check-state.nx";
@@ -60,7 +55,7 @@ class SessionComponent {
 
   profile(): void {
     if (this.paths.allowed(this.username)) {
-      this.router.navigate<ProfileRoute>(new UsernameParams { username: this.username });
+      this.router.navigate("/profile/:username", new UsernameParams { username: this.username });
     } else {
       this.activity.dispatch(new Notice { message: "このユーザー名は URL に使用できません" });
     }

@@ -1,11 +1,10 @@
 import { ActivatedRoute } from "@naxus/router/activated-route";
-import { UpdateRoute } from "./update-route.nx";
 import { SlugParams } from "./slug-params.nx";
 import { ProtectedComponent } from "./protected-component.nx";
 
 @Component({ selector: "page-update", templateUrl: "./update.html" })
 class UpdateComponent {
   value: string = "";
-  constructor(private route: ActivatedRoute<UpdateRoute>) {}
+  constructor(private route: ActivatedRoute) {}
   onInit(): void { this.value = this.route.params.slug; }
 }

@@ -1,14 +1,37 @@
 """Check the same Naxus message service used by both client builds."""
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import argparse
 import json
 import re
 import subprocess
-from check_codes import wire_values
+from check_codes import browser_command, browser_probe, wire_values
 from check_workspace import build, copy_workspace, ROOT, PROFILES
 from locales import LANGUAGES, translated, local_build, JAPANESE
-from route_pages import manifest
+from route_pages import CLIENT, SERVER
+
+
+def checked_routes(client, program, mode):
+    # The SDK writes 14 registered paths. The fifteenth matcher slot is
+    # reserved for a miss, with no separately registered fallback page.
+    record = client.parents[1] / ".naxus/cache/client" / ("web-" + mode)
+    kind, host, _, js, _, version, table = record.read_text().split("\n", 6)
+    assert kind == "web-v1 " + mode
+    assert host == "index.html " + sha256((client / "index.html").read_bytes()).hexdigest()
+    assert js == "main.mjs " + sha256(program).hexdigest()
+    assert version == "routes " + sha256(table.encode()).hexdigest()
+    pages = [row.split() for row in table.splitlines() if row.startswith("page ")]
+    routes = [row.split() for row in table.splitlines() if row.startswith("route ")]
+    assert len(pages) == len(routes) == 14
+    names = set()
+    for i, (page, route) in enumerate(zip(pages, routes), 1):
+        path = page[4]
+        assert route == ["route", str(i), re.sub(r":\w+", ":s0", path), path]
+        names.add("RootRoute" if path == "/" else page[2].removesuffix("Component") + "Route")
+    assert names == (CLIENT | SERVER) - {"notFound"}
+    assert program.count(b'["",null],') == 1
+    return [page[4] for page in pages]
 
 
 def verify(upstream):
@@ -33,8 +56,11 @@ def verify(upstream):
                 actual = catalog[labels[code]] if en else labels[code]
                 assert actual == message + " (" + code + ")"
         for mode in PROFILES:
-            program, routes, _ = local_build(ROOT, mode, lang, manifest)
-            assert len(routes) == 15 and ('["/'+lang+'",').encode() in program
+            program, routes, _ = local_build(ROOT, mode, lang,
+                                             lambda client, js: checked_routes(client, js, mode))
+            assert routes[:2] == ["/", "/" + lang]
+            assert all(path.startswith("/" + lang + "/") for path in routes[2:])
+            assert ('["/'+lang+'",').encode() in program
             if en:
                 assert not JAPANESE.search(program.decode().replace("日本語",""))
             with TemporaryDirectory() as tmp:
@@ -48,8 +74,9 @@ def verify(upstream):
                     'class App { constructor(private label: ErrorText) {}\n  run() {\n' +
                     ''.join('console.log(this.label.describe("' + k + '"));\n' for k in [*labels,"UNKNOWN_EXTERNAL_TEXT"]) +
                     'return 0.0;\n  }\n}\n')
+                browser_probe(client, (client / "main.nx").read_text())
                 build(root,"client",mode)
-                actual = subprocess.check_output(["node",root/".naxus/out/client"/mode/"main.mjs"],text=True).splitlines()
+                actual = subprocess.check_output(browser_command(root/".naxus/out/client"/mode),text=True).splitlines()
                 assert actual == [catalog[v] if en else v for v in [*labels.values(),"予期しないエラーが発生しました"]]
                 print(lang, mode, "17 shared + unexpected + 3 retry codes, 13 validation reasons and unknown fallback OK")
 

@@ -6,7 +6,7 @@
       <button type="submit" id="post-comment">投稿する</button>
     </form>
   } @else {
-    <a [routerLink]="LoginRoute">ログインしてコメントを書く</a>
+    <a [routerLink]="/login">ログインしてコメントを書く</a>
   }
   <p class="issue">{{ validation }}</p>
   <p role="status">{{ message }}</p>

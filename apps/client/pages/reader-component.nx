@@ -1,8 +1,5 @@
 import { CommentsComponent } from "../comments/comments-component.nx";
-import { ProfileRoute } from "./profile-route.nx";
 import { UsernameParams } from "./username-params.nx";
-import { SettingsRoute } from "./settings-route.nx";
-import { LoginRoute } from "./login-route.nx";
 import { PathPart } from "../shell/path-part.nx";
 import { Change } from "../changes/change.nx";
 import { ChangeState } from "../changes/change-state.nx";
@@ -17,7 +14,6 @@ import { ProfileData } from "./profile-data.nx";
 import { SessionState } from "../shell/session-state.nx";
 import { ErrorComponent } from "./error-component.nx";
 import { Router } from "@naxus/router/router";
-import { UpdateRoute } from "./update-route.nx";
 import { SlugParams } from "./slug-params.nx";
 
 @Component({ selector: "app-reader", templateUrl: "./reader.html" })
@@ -63,7 +59,7 @@ class ReaderComponent {
 
   profile(): void {
     if (this.paths.allowed(this.author)) {
-      this.router.navigate<ProfileRoute>(new UsernameParams { username: this.author });
+      this.router.navigate("/profile/:username", new UsernameParams { username: this.author });
     }
   }
 
@@ -98,7 +94,7 @@ class ReaderComponent {
     }
   }
 
-  edit(): void { this.router.navigate<UpdateRoute>(new SlugParams { slug: this.target }); }
+  edit(): void { this.router.navigate("/editor/:slug", new SlugParams { slug: this.target }); }
 
   load(): void {
     this.http.cancel(this.ticket);

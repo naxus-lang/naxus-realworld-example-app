@@ -2,7 +2,6 @@ import { ChangeComponent } from "./changes/change-component.nx";
 import { ArticlesComponent } from "./articles/articles-component.nx";
 import { TagsComponent } from "./tags/tags-component.nx";
 import { ActivatedRoute } from "@naxus/router/activated-route";
-import { HomeRoute } from "./home-route.nx";
 import { Store } from "@naxus/store/store";
 import { ListQuery } from "./articles/list-query.nx";
 import { ListState } from "./articles/list-state.nx";
@@ -10,7 +9,7 @@ import { ListState } from "./articles/list-state.nx";
 @Component({ selector: "app-home", templateUrl: "./home.html" })
 class HomeComponent {
   visible: boolean = true;
-  constructor(private route: ActivatedRoute<HomeRoute>, private list: Store<ListState>) {}
+  constructor(private route: ActivatedRoute, private list: Store<ListState>) {}
 
   onInit(): void { this.restore(); }
 

@@ -11,7 +11,6 @@ import { CurrentUserDto } from "contracts/current-user-dto";
 import { CreateArticleComponent } from "../create-article/create-article-component.nx";
 import { EditArticleComponent } from "../edit-article/edit-article-component.nx";
 import { ErrorComponent } from "./error-component.nx";
-import { HomeRoute } from "../home-route.nx";
 
 @Component({ selector: "app-protected", templateUrl: "./protected.html" })
 class ProtectedComponent {

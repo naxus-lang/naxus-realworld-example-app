@@ -8,7 +8,6 @@ import { TrafficChange } from "../shell/traffic-change.nx";
 import { Notice } from "../shell/notice.nx";
 import { HttpClient } from "@naxus/browser/http-client";
 import { Router } from "@naxus/router/router";
-import { HomeRoute } from "../home-route.nx";
 import { PendingRegistrationDto } from "contracts/pending-registration-dto";
 import { RegisterRequest } from "contracts/register-request";
 import { RegisterDto } from "contracts/register-dto";
@@ -118,7 +117,7 @@ class RegisterComponent {
     if (result == 1) {
       this.activity.dispatch(new Notice { message: "登録が完了しました" });
       this.checks.dispatch(new Recheck { reason: "registration" });
-      this.router.replace<HomeRoute>();
+      this.router.replace("/");
     } else {
       this.confirm();
     }

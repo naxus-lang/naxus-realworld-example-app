@@ -1,4 +1,0 @@
-import { Route } from "@naxus/router/route";
-
-@Route({ path: "/register" })
-class RegisterRoute {}

@@ -25,13 +25,13 @@
             @if (author == name) { <button type="button" class="edit-link" (click)="edit()">編集画面へ</button> }
           }
           @if (author == name) {
-            @if (kind == "profile") { <a [routerLink]="SettingsRoute">設定を編集</a> }
+            @if (kind == "profile") { <a [routerLink]="/settings">設定を編集</a> }
           } @else {
             <button type="button" class="follow-toggle" (click)="follow()">
               @if (following) { フォロー解除 } @else { フォローする }
             </button>
           }
-        } @else { <a [routerLink]="LoginRoute">ログインして操作する</a> }
+        } @else { <a [routerLink]="/login">ログインして操作する</a> }
       </div>
     </section>
     @if (kind == "profile") { <app-articles [person]="target"></app-articles> }

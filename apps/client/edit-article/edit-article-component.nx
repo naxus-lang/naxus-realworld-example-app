@@ -1,6 +1,5 @@
 import { ErrorText } from "../i18n/error-text.nx";
 import { PathPart } from "../shell/path-part.nx";
-import { ArticleRoute } from "../pages/article-route.nx";
 import { SlugParams } from "../pages/slug-params.nx";
 import { Router } from "@naxus/router/router";
 import { ReviewState } from "../shell/review-state.nx";
@@ -60,7 +59,7 @@ class EditArticleComponent {
 
   detail(): void {
     if (this.paths.allowed(this.resultSlug)) {
-      this.router.navigate<ArticleRoute>(new SlugParams { slug: this.resultSlug });
+      this.router.navigate("/article/:slug", new SlugParams { slug: this.resultSlug });
     }
   }
 

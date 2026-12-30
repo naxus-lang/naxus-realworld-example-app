@@ -52,19 +52,17 @@ def local_build(root, profile, lang, manifest):
             if path.suffix not in (".nx", ".html") or "favorite-article" in path.parts:
                 continue
             source = path.read_text()
-            if path.name.endswith("-route.nx"):
-                source, count = re.subn(r'(@Route\(\{ path: ")(/[^"]*)"', lambda m:
-                    m[1] + "/" + lang + (m[2] if m[2] != "/" else "") + '"', source)
-                if count != 1:
-                    raise ValueError("Unrecognized route declaration")
+            # Apply the same prefix to registered paths and typed links. API
+            # paths and ordinary string literals are not navigation targets.
+            source = re.sub(r'(\[routerLink\]=|this\.router\.(?:navigate|replace)\(|\{ path: )"(/[^"]*)"',
+                            lambda m: m[1] + '"/' + lang + (m[2] if m[2] != "/" else "") + '"', source)
             if lang == "en":
                 source = translated(source, catalog, path.suffix == ".html")
             path.write_text(source)
         # The SDK requires a root entry even though the gateway redirects it.
-        (client / "root-route.nx").write_text('import { Route } from "@naxus/router/route";\n@Route({ path: "/" })\nclass RootRoute {}\n')
         table = client / "app-routes.nx"
-        table.write_text('import { RootRoute } from "./root-route.nx";\n' +
-                         table.read_text().replace("@Routes({", "@Routes({\n  RootRoute: MissingComponent,"))
+        table.write_text(table.read_text().replace('pages: [',
+                         'pages: [\n    { path: "/", component: MissingComponent },', 1))
         build(dest, "client", profile)
         program = (dest / ".naxus/out/client" / profile / "main.mjs").read_bytes()
         return program, manifest(client, program), (client / "index.html").read_bytes()

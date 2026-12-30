@@ -1,12 +1,12 @@
 <nav class="session" aria-label="アカウント">
   @if (signedIn) {
-    <a [routerLink]="EditorRoute">記事を書く</a>
-    <a [routerLink]="ManageRoute">更新・削除</a>
-    <a [routerLink]="SettingsRoute">設定</a>
+    <a [routerLink]="/editor">記事を書く</a>
+    <a [routerLink]="/manage">更新・削除</a>
+    <a [routerLink]="/settings">設定</a>
     <button class="session-name" type="button" (click)="profile()">{{ username }}</button>
     <button type="button" (click)="logout()">ログアウト</button>
   } @else {
-    @if (confirmed) { <a class="primary" [routerLink]="LoginRoute">ログイン・新規登録</a> }
+    @if (confirmed) { <a class="primary" [routerLink]="/login">ログイン・新規登録</a> }
   }
 </nav>
 <div class="account">

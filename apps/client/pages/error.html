@@ -2,7 +2,7 @@
   @if (code == "401") {
     <h1>401　ログインが必要です</h1>
     <p>ログインしてから、もう一度お試しください。</p>
-    <a class="primary" [routerLink]="LoginRoute">ログイン・新規登録</a>
+    <a class="primary" [routerLink]="/login">ログイン・新規登録</a>
   } @else {
     @if (code == "403") {
       <h1>403　操作する権限がありません</h1>
@@ -17,5 +17,5 @@
       }
     }
   }
-  <a [routerLink]="HomeRoute">ホームに戻る</a>
+  <a [routerLink]="/">ホームに戻る</a>
 </section>

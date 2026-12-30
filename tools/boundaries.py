@@ -9,7 +9,7 @@ MEMBERS = {
     "client": "apps/client",
     "server": "apps/server",
 }
-APPS = {"client": "js", "server": "native"}
+APPS = ("client", "server")
 PUBLIC = {
     "contracts/pending-registration-dto": "PendingRegistrationDto",
     "contracts/register-request": "RegisterRequest",
@@ -44,9 +44,9 @@ SDK = {
         "@naxus/store/store": "Store",
         "@naxus/router/activated-route": "ActivatedRoute",
         "@naxus/router/router": "Router",
-        "@naxus/router/route": "Route",
         "@naxus/router/routes": "Routes",
-        "@naxus/browser/browser-application": "BrowserApplication",
+        "@naxus/app": "WebApplication",
+        "@naxus/web": "WebServer",
         "@naxus/browser/session-storage": "SessionStorage",
         "@naxus/browser/http-client": "HttpClient",
     },
@@ -98,7 +98,7 @@ def check(root: Path):
             raise ValueError(f"{member}: wrong package type")
         dependencies = {}
         if member in APPS:
-            if manifest["target"] != APPS[member] or manifest["entry"] != "main.nx":
+            if "target" in manifest or manifest["entry"] != "main.nx":
                 raise ValueError(f"{member}: wrong target or entry")
             dependencies = {"contracts": "workspace:contracts", "error-code": "workspace:error-code"}
         if manifest.get("dependencies", {}) != dependencies or manifest.get("dev-dependencies"):

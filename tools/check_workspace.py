@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import boundaries
-from check_codes import method, wire_values
+from check_codes import browser_command, browser_probe, method, wire_values
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = ["VALIDATION_ERROR", "2", "日本語"]
@@ -29,7 +29,7 @@ def build(root, app, profile):
 
 def run(root, app, profile, expected):
     out = root / ".naxus/out" / app / profile
-    command = ["node", out / "main.mjs"] if app == "client" else [out / app]
+    command = browser_command(out) if app == "client" else [out / app]
     actual = subprocess.check_output(command, cwd=root, text=True, timeout=10).splitlines()
     if actual != expected:
         raise ValueError((app, profile, actual, expected))
@@ -47,6 +47,29 @@ def copy_workspace(root, *, fixture=True):
             shutil.copyfile(ROOT / "tools/fixtures/workspace.nx", root / boundaries.MEMBERS[app] / "main.nx")
 
 
+def transport_pages(client):
+    # Match the two pages present in the pinned M27.3 transport tests.
+    (client / "app-component.nx").write_text(
+        '@Component({ selector: "app-root", templateUrl: "./app.html" }) class AppComponent {}\n')
+    (client / "app-routes.nx").write_text("""import { Routes } from "@naxus/router/routes";
+import { HomeComponent } from "./home-component.nx";
+import { RegisterComponent } from "./auth/register-component.nx";
+
+@Routes({ pages: [
+  { path: "/", component: HomeComponent },
+  { path: "/register", component: RegisterComponent }
+] })
+class AppRoutes {}
+""")
+    index = client / "index.html"
+    index.write_text(index.read_text().replace('<main id="app"></main>', '<main><app-root id="app"></app-root></main>'))
+    action = client / "auth/register-component.nx"
+    action.write_text(action.read_text().replace('import { HomeRoute } from "../home-route.nx";\n', "")
+                      .replace('this.router.replace<HomeRoute>()', 'this.router.replace("/")'))
+    link = client / "auth/register.html"
+    link.write_text(link.read_text().replace('[routerLink]="HomeRoute"', '[routerLink]="/"'))
+
+
 def copy_transport_fixture(root):
     """Keep the M27.3 wire oracle isolated from the database-backed routes.
 
@@ -62,9 +85,9 @@ def copy_transport_fixture(root):
                 "apps/client/tags/tags.html", "apps/client/auth/register.html", "apps/client/articles/article-row.nx",
                 "apps/client/home.html", "apps/client/home-component.nx", "apps/client/auth/session.html",
                 "apps/client/auth/session-component.nx", "apps/client/auth/register-component.nx",
-                "apps/client/index.html", "apps/client/app.html", "apps/client/app-routes.nx",
-                "apps/client/app-component.nx", "apps/client/tags/tags-component.nx"):
+                "apps/client/index.html", "apps/client/app.html", "apps/client/tags/tags-component.nx"):
         (root / rel).write_bytes(subprocess.check_output(["git", "show", "4c8d0dc:" + rel], cwd=ROOT))
+    transport_pages(root / "apps/client")
     for feature in ("create-article", "edit-article", "articles"):
         for path in (ROOT / "apps/server" / feature / (feature + "-controller.nx"),
                      ROOT / "apps/client" / feature / (feature + "-component.nx"),
@@ -107,16 +130,23 @@ def fingerprints(root, app):
             for f in out.rglob("*") if f.is_file()}
 
 
-def isolation(root, app, other):
+def probe_workspace(root):
     copy_workspace(root)
+    client = root / boundaries.MEMBERS["client"]
+    browser_probe(client, (client / "main.nx").read_text())
+
+
+def isolation(root, app, other):
+    probe_workspace(root)
     for profile in PROFILES:
         build(root, other, profile)
         build(root, app, profile)
     before = fingerprints(root, other)
-    entry = root / boundaries.MEMBERS[app] / "main.nx"
+    entry = root / boundaries.MEMBERS[app] / ("probe.nx" if app == "client" else "main.nx")
     values = wire_values()
     calls = "".join(f"console.log(this.codes.{method(v)}());\n" for v in values)
-    entry.write_text(entry.read_text().replace("return 0.0;", calls + "return 0.0;"))
+    last = "console.log(result.tags[1]);"
+    entry.write_text(entry.read_text().replace(last, last + "\n" + calls))
     for profile in PROFILES:
         build(root, app, profile)
         run(root, app, profile, EXPECTED + values)
@@ -127,7 +157,7 @@ def isolation(root, app, other):
 
 
 def shared_edit(root):
-    copy_workspace(root)
+    probe_workspace(root)
     codes = root / boundaries.MEMBERS["error-code"] / "src/error-code.nx"
     original = codes.read_text()
     for value in (EXPECTED[0], "TEMPORARY_CODE", EXPECTED[0]):

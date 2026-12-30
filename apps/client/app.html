@@ -1,6 +1,6 @@
 <header class="mast">
-  <a class="brand" [routerLink]="HomeRoute">conduit</a>
-  <a [routerLink]="HomeRoute">記事一覧</a>
+  <a class="brand" [routerLink]="/">conduit</a>
+  <a [routerLink]="/">記事一覧</a>
   <nav class="languages" aria-label="言語"><a href="/en" id="lang-en">English</a><a href="/ja" id="lang-ja">日本語</a></nav>
   <app-session></app-session>
 </header>
@@ -14,9 +14,9 @@
 }
 <app-review></app-review>
 <main><router-outlet></router-outlet></main>
-<footer><a [routerLink]="HomeRoute">conduit</a><a [routerLink]="PrivacyRoute">プライバシー</a><span>RealWorld</span></footer>
+<footer><a [routerLink]="/">conduit</a><a [routerLink]="/privacy-policy">プライバシー</a><span>RealWorld</span></footer>
 <aside hidden id="consent" aria-label="利用状況の解析">
-  <p>画面の種類と言語をこの端末で集計してもよろしいですか？ <a [routerLink]="PrivacyRoute">詳細</a></p>
+  <p>画面の種類と言語をこの端末で集計してもよろしいですか？ <a [routerLink]="/privacy-policy">詳細</a></p>
   <button type="button" id="reject">拒否する</button>
   <button type="button" id="accept">許可する</button>
   <p role="status" hidden id="storage-error">設定を保存できませんでした。解析は停止しています。</p>

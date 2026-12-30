@@ -1,6 +1,5 @@
 import { ChangeComponent } from "../changes/change-component.nx";
 import { ActivatedRoute } from "@naxus/router/activated-route";
-import { ProfileRoute } from "./profile-route.nx";
 import { UsernameParams } from "./username-params.nx";
 import { ReaderComponent } from "./reader-component.nx";
 import { Store } from "@naxus/store/store";
@@ -10,7 +9,7 @@ import { ListState } from "../articles/list-state.nx";
 @Component({ selector: "page-profile", templateUrl: "./profile.html" })
 class ProfileComponent {
   value: string = "";
-  constructor(private route: ActivatedRoute<ProfileRoute>, private list: Store<ListState>) {}
+  constructor(private route: ActivatedRoute, private list: Store<ListState>) {}
   onInit(): void {
     this.value = this.route.params.username;
     this.restore();

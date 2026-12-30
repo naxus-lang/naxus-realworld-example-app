@@ -1,4 +1,0 @@
-import { Route } from "@naxus/router/route";
-
-@Route({ path: "/error/403" })
-class ForbiddenRoute {}
