@@ -184,7 +184,7 @@
   // on query-only changes. Only accept a same-path query from the list.
   let host = document.getElementById("app")
   if (!host) {
-    host = document.createElement("div")
+    host = document.createElement("app-root")
     host.id = "app"
     document.body.prepend(host)
   }

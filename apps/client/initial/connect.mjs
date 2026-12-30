@@ -2,7 +2,7 @@
 // No prototype changes. Later mounts and requests go to the browser directly.
 const browser = globalThis.document
 const send = (...args) => globalThis.fetch(...args)
-let document = browser, fetch = send
+let document = browser
 
 async function inspectPage(root, seed) {
   const [route, version] = rwRoute()
@@ -94,7 +94,7 @@ async function attachPage(root, {claims, data}) {
   }
   try {
     document = {
-      getElementById: id => id === "app" ? adopt(root) : null,
+      querySelectorAll: tag => tag === "app-root" ? [adopt(root)] : [],
       createElement: tag => take(1, tag, () => browser.createElement(tag)),
       createComment: () => take(8, null, () => browser.createComment("")),
       createTextNode: value => take(3, null, () => browser.createTextNode(value)),
@@ -109,7 +109,6 @@ async function attachPage(root, {claims, data}) {
     return resume
   } finally {
     document = browser
-    fetch = send
     for (const release of undo) release()
   }
 }
@@ -170,8 +169,8 @@ async function startPage() {
       saved = edits(root)
     } catch {
       resume = null
-      nxDestroy(nxRoots.get("app"))
-      nxRoots.delete("app")
+      nxDestroy(nxRoots.get(root))
+      nxRoots.delete(root)
     }
   }
   if (!resume) main()

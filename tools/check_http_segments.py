@@ -115,7 +115,7 @@ def check(compiler, chrome):
         for file in ("article-component.nx", "article.html"):
             shutil.copyfile(ROOT / "tools/fixtures/http-segment" / file, client / "pages" / file)
         route = "/article/start"
-        page = b'<div id="app"></div><script type="module" src="/main.mjs"></script>'
+        page = b'<app-root id="app"></app-root><script type="module" src="/main.mjs"></script>'
         for profile in PROFILES:
             build(root, "client", profile)
             js = root / ".naxus/out/client" / profile / "main.mjs"

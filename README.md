@@ -51,6 +51,8 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
 
 [パス要素の試験](tools/check_http_segments.py)は、単独のドットや符号化できない入力でリクエストが発生しないこと、記事・プロフィール・コメントのパスと `expectedActor` の復元を確認します。隣接する `naxus/compiler` の試験ツールと Chrome を使い、DB は不要です。
 
+[HTTP の試験](tools/check_http_policy.py)では、ローカルの応答で記事とタグの初期 GET を再利用し、セッションだけをブラウザから照会することを確認します。ローカル集計については、同意した画面と SDK の独立した試験画面で、送信内容と Cookie、Authorization、Referer の有無を比較します。開発 SDK の `bin` を PATH に追加し、`python3 -B tools/check_http_policy.py --compiler ../naxus/compiler` で両構成を実行します。
+
 [初期表示の試験](tools/check_routes.py)では、ブラウザが JS を読み込む前後の DOM、操作、利用者ごとの GET 回数、初期値が壊れたときの復旧を確認します。
 
 [各画面の試験](tools/check_screens.py)ではフィード、記事、コメント、フォロー、設定、お気に入りを操作します。追加7操作の確定後に応答を止め、再照会、明示再送、DB の件数を検査します。再送できる操作と有効期間は[画面の手順](docs/web.md#追加7操作の再送)を参照してください。

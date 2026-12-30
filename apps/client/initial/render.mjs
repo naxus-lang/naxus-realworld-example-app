@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs"
 const [target, port, origin] = JSON.parse(readFileSync(0, "utf8"))
 const location = new URL(origin + target)
 const window = new EventTarget()
-let fetch, nextId = 0
+let nextId = 0
 const escape = rwEscape
 class Part {
   constructor(type, name, data) {
@@ -46,9 +46,9 @@ class Part {
   replaceChildren() { this.childNodes.length = 0 }
 }
 
-const root = new Part(1, "div")
+const root = new Part(1, "app-root")
 const document = {
-  getElementById: id => id === "app" ? root : null,
+  querySelectorAll: tag => tag === "app-root" ? [root] : [],
   createElement: tag => new Part(1, tag),
   createComment: () => new Part(8),
   createTextNode: data => new Part(3, "", data),
@@ -151,7 +151,7 @@ if (version) {
   const sum = await rwDigest([state, layout])
   const seed = '<template id="rw-seed" data-route="' + route + '" data-version="' + version +
     '" data-check="' + sum + '" data-state="' + escape(JSON.stringify(state)) + '"></template>'
-  const html = '<div id="app" data-initial="">' + body + '</div>' + seed
+  const html = '<app-root id="app" data-initial="">' + body + '</app-root>' + seed
   process.stdout.write(JSON.stringify({reads, html, head:metadata(route)}))
 } else process.stdout.write(JSON.stringify({html:null, head:metadata(route)}))
 // No cross-request timers or session delivery. Flush stdout before exiting.

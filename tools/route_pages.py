@@ -14,7 +14,7 @@ CLIENT = {"RootRoute", "EditorRoute", "UpdateRoute", "ManageRoute", "SettingsRou
 SERVER = {"HomeRoute", "ArticleRoute", "ProfileRoute", "UnauthorizedRoute", "ForbiddenRoute",
           "MissingRoute", "PrivacyRoute", "notFound"}
 ENTRY = b'\nmain();\nexport {};\n'
-HOST = b'<div id="app"></div>'
+HOST = b'<app-root id="app"></app-root>'
 
 
 def imports(path):
@@ -33,27 +33,39 @@ def dependencies(path, seen):
         seen.add((path.parent / template).resolve())
 
 
-def manifest(client, program):
+def manifest(client, program, profile):
+    # Bind the privacy classification to the checked table and the exact
+    # generated module. No component names are inferred from a request URL.
+    record = client.parents[1] / ".naxus/cache/client" / ("web-" + profile)
+    kind, host, _, module, _, version, table = record.read_text().split("\n", 6)
+    if (kind != "web-v1 " + profile or not table.startswith("app-root\n")
+            or host != "index.html " + sha256((client / "index.html").read_bytes()).hexdigest()
+            or module != "main.mjs " + sha256(program).hexdigest()
+            or version != "routes " + sha256(table.encode()).hexdigest()):
+        raise ValueError("Unexpected Web build")
+    pages = [row.split() for row in table.splitlines() if row.startswith("page ")]
+    matches = [row.split() for row in table.splitlines() if row.startswith("route ")]
+    pairs = []
+    for i, (page, route) in enumerate(zip(pages, matches, strict=True), 1):
+        component, path = page[2], page[4]
+        if route != ["route", str(i), re.sub(r":\w+", ":s0", path), path]:
+            raise ValueError("Route ordering differs from the SDK")
+        name = "RootRoute" if path == "/" else component.removesuffix("Component") + "Route"
+        pairs.append((name, component))
+    # The last, unregistered matcher slot has no page implementation.
+    pairs.append(("notFound", None))
+    if (len(pairs) != len(CLIENT | SERVER) or {name for name, _ in pairs} != CLIENT | SERVER
+            or program.count(b'["",null],') != 1):
+        raise ValueError("Unexpected Web route table")
     table = client / "app-routes.nx"
     sources = imports(table)
-    pairs = re.findall(r'^  (\w+): (\w+),?$', table.read_text(), re.M)
-    patterns = re.findall(rb'^\["([^"]*)",view\d+\],$', program, re.M)
-    if len(pairs) != len(patterns) or {name for name, _ in pairs} != CLIENT | SERVER:
-        raise ValueError("Unexpected Web route table")
     common = {table, client / "index.html", *(client / "initial").glob("*.mjs"), client / "vendor/marked.mjs"}
     dependencies(client / "main.nx", common)
     routes = []
-    for (name, page), pattern in zip(pairs, patterns):
+    for name, page in pairs:
         files = common.copy()
-        dependencies(sources[page], files)
-        if name != "notFound":
-            source = sources[name]
-            dependencies(source, files)
-            path = re.search(r'@Route\(\{ path: "([^"]+)"', source.read_text())[1]
-            if re.sub(r':\w+', ':s0', path).encode() != pattern:
-                raise ValueError("Route ordering differs from the SDK")
-        elif pattern:
-            raise ValueError("Expected fallback last")
+        if page:
+            dependencies(sources[page], files)
         digest = sha256(name.encode())
         for path in sorted(files):
             digest.update(str(path.relative_to(client)).encode() + b'\0' + sha256(path.read_bytes()).digest())
@@ -90,7 +102,10 @@ class RoutePages:
     def __init__(self, root, profile, lang="ja"):
         client = (root / "apps/client").resolve()
         out = root / ".naxus/out/client" / profile
-        program, self.routes, self.index = local_build(root, profile, lang, manifest)
+        program, self.routes, self.index = local_build(
+            root, profile, lang, lambda client, js: manifest(client, js, profile))
+        if profile == "debug":
+            program = program.removesuffix(b"//# sourceMappingURL=main.mjs.map\n")
         if not program.endswith(ENTRY):
             raise ValueError("Unexpected Naxus JS entry")
         self.lang = lang
@@ -125,7 +140,7 @@ class RoutePages:
                 raise ValueError("renderer failed")
             result = json.loads(proc.stdout)
             index = (index.replace(b'<html lang="ja">', f'<html lang="{self.lang}">'.encode())
-                     .replace(b'src="/main.mjs"', f'src="/{self.lang}/main.mjs"'.encode())
+                     .replace(b'</html>', f'<script type="module" src="/{self.lang}/main.mjs"></script></html>'.encode())
                      .replace(b'<title>conduit | RealWorld</title>', result["head"].encode()))
             if result["html"] is None:
                 return 200, index

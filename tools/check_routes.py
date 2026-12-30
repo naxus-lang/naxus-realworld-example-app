@@ -75,7 +75,7 @@ def generation(profile):
             pages = RoutePages(root, profile)
             routes = dict(pages.routes)
             assert all(json.dumps([k,v]).encode() in pages.script for k,v in routes.items())
-            status, doc = pages.page(b'<div id="app"></div>', "/ja/privacy-policy", 0, lambda reads: None)
+            status, doc = pages.page(pages.index, "/ja/privacy-policy", 0, lambda reads: None)
             assert status == 200 and routes["PrivacyRoute"].encode() in doc
             assert ("公開範囲" if change else "プライバシー").encode() in doc
             return routes, sha256(pages.script).hexdigest(), sha256(doc).hexdigest(), pages.script
@@ -196,7 +196,7 @@ def initial(web, db, ev, call, until, capture, *, next_script):
             assert ev("audit.active===9 && audit.off>=6")
     for path in CLIENT:
         doc = document(web, path)
-        assert '<div id="app"></div>' in doc and 'id="rw-seed"' not in doc and "<router-outlet" not in doc
+        assert '<app-root id="app"></app-root>' in doc and 'id="rw-seed"' not in doc and "<router-outlet" not in doc
         navigate(path)
         connected("client")
         assert not web.initial and web.traffic.count(("GET",CHECK)) == 1
@@ -285,8 +285,8 @@ def initial(web, db, ev, call, until, capture, *, next_script):
     connected("recovered")
     counts([LIST,TAGS], [CHECK,LIST,TAGS])
     assert ev("document.querySelector('.article-link').innerText==='First'")
-    for damage in (lambda h: re.sub(rb'<div id="app" data-initial="">.*?</div><template', b'<template', h, flags=re.S),
-                   lambda h: re.sub(rb'<div id="app" data-initial="">.*?</div><template', b'<div id="app"></div><template', h, flags=re.S),
+    for damage in (lambda h: re.sub(rb'<app-root id="app" data-initial="">.*?</app-root><template', b'<template', h, flags=re.S),
+                   lambda h: re.sub(rb'<app-root id="app" data-initial="">.*?</app-root><template', b'<app-root id="app"></app-root><template', h, flags=re.S),
                    lambda h: h.replace(b'data-version="', b'old-version="')):
         web.damage = damage
         navigate("/article/first")
