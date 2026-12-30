@@ -86,20 +86,20 @@ def imports(path):
 
 def check(root: Path):
     workspace = tomllib.loads((root / "naxus.workspace.toml").read_text())
-    if workspace.get("members") != MEMBERS:
+    if workspace != {"packages": MEMBERS}:
         raise ValueError("unexpected workspace members")
     for member, folder in MEMBERS.items():
         base = root / folder
         manifest = tomllib.loads((base / "naxus.toml").read_text())
         if manifest["name"] != member:
             raise ValueError(f"{member}: wrong name")
-        expected_type = "application" if member in APPS else "module"
-        if manifest["type"] != expected_type:
-            raise ValueError(f"{member}: wrong package type")
+        if {"type", "entry", "target"}.intersection(manifest):
+            raise ValueError(f"{member}: unexpected package settings")
+        entries = [p for p in (base / "main.nx", base / "src/main.nx") if p.exists()]
+        if entries != ([base / "main.nx"] if member in APPS else []):
+            raise ValueError(f"{member}: wrong application entry")
         dependencies = {}
         if member in APPS:
-            if "target" in manifest or manifest["entry"] != "main.nx":
-                raise ValueError(f"{member}: wrong target or entry")
             dependencies = {"contracts": "workspace:contracts", "error-code": "workspace:error-code"}
         if manifest.get("dependencies", {}) != dependencies or manifest.get("dev-dependencies"):
             raise ValueError(f"{member}: dependency boundary")

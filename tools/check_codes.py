@@ -50,14 +50,14 @@ def verify(tmp):
     values = wire_values()
     shutil.copytree(ROOT / "packages/error-code", tmp / "packages/error-code")
     (tmp / "naxus.workspace.toml").write_text(
-        '[members]\nclient="apps/client"\nserver="apps/server"\nerror-code="packages/error-code"\n')
+        '[packages]\nclient="apps/client"\nserver="apps/server"\nerror-code="packages/error-code"\n')
     calls = "".join(f"console.log(this.codes.{method(v)}());\n" for v in values)
     for name in ("client", "server"):
         app = tmp / "apps" / name
         app.mkdir(parents=True)
         (app / "naxus.toml").write_text(
-            f'name="{name}"\nversion="1"\ntype="application"\n'
-            'entry="main.nx"\n[dependencies]\nerror-code="workspace:error-code"\n')
+            f'name="{name}"\nversion="1"\n'
+            '[dependencies]\nerror-code="workspace:error-code"\n')
         (app / "main.nx").write_text(
             'import { ErrorCode } from "error-code/error-code";\n'
             'class App { constructor(private codes: ErrorCode) {} run(){\n'

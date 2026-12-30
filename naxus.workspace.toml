@@ -1,4 +1,4 @@
-[members]
+[packages]
 client = "apps/client"
 server = "apps/server"
 contracts = "packages/contracts"
