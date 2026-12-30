@@ -55,6 +55,12 @@ python3 -B tools/check_delivery.py
 
 入口 HTML の入力・セッション復帰用スクリプトには、起動時に計算した内容のハッシュを CSP に指定します。下記の M27 の起動・統合試験には旧形式のルートと生成 JS に依存する手順があります。認証復帰と SSR の接続確認は [#66](https://github.com/naxus-lang/naxus-docs/issues/66)、言語別の配信と全描画方式を含む組み立ては [#53](https://github.com/naxus-lang/naxus-docs/issues/53) の移行対象です。
 
+### 初期描画で取得できるデータ
+
+[Native 用の公開パス](apps/client/initial/public-reads.nx)は、タグ、記事一覧、記事詳細、コメント一覧、プロフィールを登録します。記事一覧のクエリは `tag`、`author`、`favorited`、`offset`、`limit` に限定します。`/api/articles/feed` は記事詳細のパターンに一致しても除外します。起動時にはローカル用の `loopback(port)` と配備用の `https(host, port)` のいずれかを選びます。`@naxus/public-get` の `PublicApi` と `PublicPath` はこの登録ファイルだけで参照できます。
+
+隣に同じ版の `naxus` を置き、公開 GET に対応した開発 SDK と PostgreSQL を PATH に設定して `RW_TEST_PGPORT=54128 python3 -B tools/check_public_get.py` を実行します。空きポートを指定してください。試験では SDK の Native コントローラーからこのアプリの登録表を使い、別プロセスで起動した実際の API と照合します。ブラウザ用の同一オリジン転送と、画面ごとの動的な HTML 生成は別の検証です。
+
 ## 移植の基準
 
 [宣言一覧](docs/inventory.md) は移植元の比較基準（Angular・NestJS 版 2a8ad33）から生成します。未コミットの変更は含めません。試験ファイル177件は移植範囲を調べる手掛かりです。合格数は振る舞いごとに別途記録します。

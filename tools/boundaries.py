@@ -118,6 +118,9 @@ def check(root: Path):
                     continue
                 if (name, source) == ("Module", "@naxus/app") and path in declarations:
                     continue
+                if (member == "client" and path == base / "initial/public-reads.nx"
+                        and source == "@naxus/public-get" and name in ("PublicApi", "PublicPath")):
+                    continue
                 if (name, source) in sdk_exports(member):
                     continue
                 if member not in APPS or PUBLIC.get(source) != name:
