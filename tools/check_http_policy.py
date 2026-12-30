@@ -23,7 +23,7 @@ def sdk_probe(root, profile):
     # No additional HttpClient method is required by the application.
     probe = root / "probe"
     probe.mkdir()
-    (probe / "naxus.toml").write_text('name="policy"\nversion="1"\nentry="main.nx"\n')
+    (probe / "naxus.toml").write_text('name="policy"\nversion="1"\n')
     (probe / "index.html").write_text("<http-probe></http-probe>")
     (probe / "main.nx").write_text("""import { WebApplication } from '@naxus/app';
 import { Probe } from './probe.nx';

@@ -4,10 +4,12 @@
 
 M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-realworld-example-app) の全機能を Naxus Web、Naxus Native、PostgreSQL に移植します。M27.5 では[認証とセッション](docs/auth.md)を PostgreSQL に接続し、[記事の作成・編集・削除と再送](docs/articles.md)で本人と権限を再確認します。ローカル起動では隔離した署名発行者と一時 DB を使います。Google への実接続と外部配備は未検証です。M27.6 では[サーバーの全27操作](docs/server.md)を接続しました。M27.7 の[Web 共通部](docs/web.md)では直接 URL、履歴、本人確認、通信中表示、通知と共通エラーを扱います。M27.8 で[各画面とフォーム](docs/web.md#入力と操作)を接続しました。M27.9 の[ルート単位の初期 HTML と接続](docs/initial.md)には Node.js 26 と同じ Naxus Web ビルドを使います。M27.10 の[英日表示、記事と解析](docs/content.md)は /ja と /en で確認できます。M27.11 の[統合と障害復旧](docs/recovery.md)では DB の停止・復帰、本人交代と再送後の最新版を確認します。
 
-## M32 の画面登録
+## M32 の画面登録とビルド
 
-画面登録に対応する開発 SDK では、リポジトリ直下から次のコマンドを実行します。
+[4メンバーの組み立て](https://github.com/naxus-lang/naxus-docs/issues/126)に対応する開発 SDK を PATH に設定し、リポジトリ直下から実行します。API と Web は個別にビルドできます。
 
+    naxus --package server build
+    naxus --package server build --release
     naxus --package client check
     naxus --package client build
     naxus --package client build --release
@@ -15,7 +17,19 @@ M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-real
 
 `apps/client/main.nx` の `@WebApplication` が登録した画面から、Native 実行ファイルとブラウザ用 JS が同時に生成されます。HTML の描画先は `<app-root>` です。パス引数の型は `apps/client/app-routes.nx` の各ページに指定し、画面では `ActivatedRoute` を注入して参照します。`apps/server` は別にビルドします。
 
-下記の M27 の起動・統合試験には旧形式のルートと生成 JS に依存する手順があります。言語別の配信と初期 HTML を含む組み立ては [#53](https://github.com/naxus-lang/naxus-docs/issues/53) の移行対象です。画面登録単独では API の中継や初期 HTML の生成は行いません。
+出力先は `.naxus/out/<パッケージ>/<debug または release>/` です。API の実行ファイルは `server` です。Web は `client`、`main.mjs` と Debug のマップを生成し、SDK が次のファイルを `.naxus-web/` にまとめて切り替えます。
+
+| ファイル | 用途 |
+|---|---|
+| `native`、`index.html` | Web の実行ファイルと、モジュールを読み込む入口 HTML |
+| `public/main.mjs`、`public/favicon.ico` | 配信用の JS と[移植元のアイコン](https://github.com/motora-dev/angular-nestjs-realworld-example-app/blob/2a8ad33/apps/client/public/favicon.ico) |
+| `i18n/en.json`、`web-v1`、`dto`、`.version`、Debug の `main.mjs.map` | SDK 内部の辞書、検査済みの経路と型、版の照合情報、デバッグ資料 |
+
+公開ファイルのルートは `.naxus-web/public/` のみです。親ディレクトリ全体は公開しません。[組み立て試験](tools/check_web_build.py)は Python 3.11 以上と Node.js 26 を使い、作業用コピーで各プロファイルの初回生成、再ビルド、画面変更時の API の保持と共有契約の変更を確認します。
+
+    python3 -B tools/check_web_build.py
+
+[分離起動と同一オリジン](https://github.com/naxus-lang/naxus-docs/issues/127)は次の工程です。下記の M27 の起動・統合試験には旧形式のルートと生成 JS に依存する手順があります。言語別の配信と初期 HTML を含む組み立ては [#53](https://github.com/naxus-lang/naxus-docs/issues/53) の移行対象です。画面登録単独では API の中継や初期 HTML の生成は行いません。
 
 ## 移植の基準
 

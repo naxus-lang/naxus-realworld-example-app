@@ -3,7 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import boundaries
-from check_workspace import EXPECTED, PROFILES, build, cli, copy_workspace, run, success
+from check_codes import browser_probe
+from check_workspace import EXPECTED, PROFILES, build, cli, probe_workspace, run, success
 
 ENTRY = """import { TagsDto } from "contracts/tags-dto";
 
@@ -47,8 +48,16 @@ def both(root, expected):
             run(root, app, profile, expected)
 
 
+def entry(root, app, source):
+    folder = root / boundaries.MEMBERS[app]
+    if app == "client":
+        browser_probe(folder, source)
+    else:
+        (folder / "main.nx").write_text(source)
+
+
 def probe(root):
-    copy_workspace(root)
+    probe_workspace(root)
     both(root, EXPECTED)
     path = root / "packages/contracts/src/tags-dto.nx"
     original = path.read_text()
@@ -63,12 +72,11 @@ def probe(root):
     print("Both consumers rejected the incompatible contract and recovered")
 
     for app in boundaries.APPS:
-        (root / "apps" / app / "main.nx").write_text(ENTRY)
+        entry(root, app, ENTRY)
     both(root, ["0", "3", "日本語", "Naxus", "日本語", "別"])
     print("Empty, independent and ordered lists with duplicates OK in all four builds")
     for app in boundaries.APPS:
-        entry = root / "apps" / app / "main.nx"
-        entry.write_text(ENTRY.replace("return new TagsDto { tags: this.read(populated) };",
+        entry(root, app, ENTRY.replace("return new TagsDto { tags: this.read(populated) };",
                                        "let items = this.read(populated); return new TagsDto { tags: items };"))
         result = cli(root, app, "check")
         if result.returncode != 1 or "expected fresh list field" not in result.stdout:
