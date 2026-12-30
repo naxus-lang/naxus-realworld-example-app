@@ -66,15 +66,24 @@ def public_schemas(program):
     # DTOs. Reject ambiguity rather than serializing an unchecked response.
     keys = {("version", "article"): "article", ("articles", "articlesCount"): "articles",
             ("comments",): "comments", ("profile",): "profile"}
-    schemas = {"tags": [["tags", "List:string", None]]}
-    for match in re.finditer(rb'=nxJsonStrict\(v[0-9]+,(\[\[.*?\]\])\);', program):
-        fields = json.loads(match[1])
-        name = keys.get(tuple(field[0] for field in fields))
-        if name and schemas.setdefault(name, fields) != fields:
+    # The compiler interns each schema once. Reuse the reader paired with
+    # that descriptor so SSR validates integers exactly as the client does.
+    slots = {}
+    for slot, raw in re.findall(rb'const (nxSchema[0-9]+)=nxJsonSlots\((\[\[.*?\]\])\);', program):
+        if slot in slots:
+            raise ValueError("Duplicate JSON schema")
+        slots[slot] = json.loads(raw)
+    readers = {"tags": b'[nxJsonSlots([["tags","List:string",null]])]'}
+    for slot, reader in re.findall(rb'=nxJsonStrict\(v[0-9]+,(nxSchema[0-9]+)(,m[0-9]+)?\);', program):
+        if slot not in slots:
+            raise ValueError("Missing JSON schema")
+        name = keys.get(tuple(field[0] for field in slots[slot]))
+        args = b"[" + slot + reader + b"]"
+        if name and readers.setdefault(name, args) != args:
             raise ValueError("Ambiguous public response")
-    if set(schemas) != set(keys.values()) | {"tags"}:
+    if set(readers) != set(keys.values()) | {"tags"}:
         raise ValueError("Missing public schema")
-    return json.dumps(schemas).encode()
+    return b"{" + b",".join(name.encode() + b":" + args for name, args in readers.items()) + b"}"
 
 
 class RoutePages:

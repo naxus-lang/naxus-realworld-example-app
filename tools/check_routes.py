@@ -16,7 +16,7 @@ import boundaries
 from auth_support import Client, call as request
 from check_shell import TRACE, held, run
 from check_workspace import ROOT, build, copy_workspace, PROFILES
-from route_pages import RoutePages
+from route_pages import RoutePages, public_schemas
 
 LIST, TAGS = "/api/articles", "/api/tags"
 DETAIL, PROFILE = LIST + "/first", "/api/profiles/local_peer"
@@ -39,6 +39,28 @@ CASES = [
     ("/?type=feed", "HomeRoute", "ログインが必要", [TAGS])
 ]
 CLIENT = ["/editor", "/editor/first", "/manage", "/settings", "/login", "/register"]
+
+
+def schema_contract():
+    def wire(index, keys, reader=""):
+        fields = json.dumps([[key, "string", None] for key in keys])
+        return (f"const nxSchema{index}=nxJsonSlots({fields});\n"
+                f"const {{value:v2,error:e2}}=nxJsonStrict(v1,nxSchema{index}{reader});\n").encode()
+
+    program = (wire(10, ["version", "article"], ",m63") + wire(11, ["articles", "articlesCount"], ",m63")
+               + wire(12, ["comments"]) + wire(13, ["profile"]))
+    readers = public_schemas(program)
+    assert b"article:[nxSchema10,m63]" in readers and b"profile:[nxSchema13]" in readers
+    for invalid in (program.replace(b"nxSchema13", b"nxSchema10"),
+                    program.replace(b"v1,nxSchema13", b"v1,nxSchema14"),
+                    program + wire(14, ["profile"]),
+                    program + b"const {value:v3,error:e3}=nxJsonStrict(v1,nxSchema10,m64);",
+                    program.replace(b",m63", b",missing")):
+        try:
+            public_schemas(invalid)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid SSR reader accepted")
 
 
 def generation(profile):
@@ -356,6 +378,7 @@ if __name__ == "__main__":
     parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()
     boundaries.check(ROOT)
+    schema_contract()
     for mode in PROFILES:
         newer = generation(mode)
         run(mode, args, partial(initial, next_script=newer), "routes")

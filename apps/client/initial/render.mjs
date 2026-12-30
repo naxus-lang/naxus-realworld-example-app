@@ -80,7 +80,7 @@ function write(node) {
 function publicBody(path, body) {
   const type = path === "/api/tags" ? "tags" : path === "/api/articles" ? "articles" :
     path.startsWith("/api/profiles/") ? "profile" : path.split("/").length === 5 ? "comments" : "article"
-  if (nxJsonStrict(body, rwSchemas[type]).error) return "{}"
+  if (nxJsonStrict(body, ...rwSchemas[type]).error) return "{}"
   // Never transfer a viewer projection, even if an upstream implementation
   // changes its default. Keep the original wire integers for the Naxus reader.
   let anonymous = true
