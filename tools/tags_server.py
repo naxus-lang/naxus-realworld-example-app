@@ -30,19 +30,12 @@ def get(port, path="/api/tags"):
 
 @contextmanager
 def native(root, profile, env=None):
-    entry = root / "apps/server/main.nx"
-    original = entry.read_text()
-    # HttpServer defaults to IPv4 loopback and requires a literal port.
+    build(root, "server", profile)
     with socket.socket() as reserved:
         reserved.bind(("127.0.0.1", 0))
         port = reserved.getsockname()[1]
-        assert original.count("listen(19273)") == 1
-        entry.write_text(original.replace("listen(19273)", f"listen({port})"))
-        try:
-            build(root, "server", profile)
-        finally:
-            entry.write_text(original)
-    proc = subprocess.Popen([root / ".naxus/out/server" / profile / "server"], cwd=root, env=env)
+    binary = root / ".naxus/out/server" / profile / "server"
+    proc = subprocess.Popen([binary, "--port", str(port)], cwd=root, env=env)
     try:
         for _ in range(200):
             if proc.poll() is not None:

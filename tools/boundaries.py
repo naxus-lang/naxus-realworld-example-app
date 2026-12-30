@@ -58,6 +58,7 @@ SDK = {
         "@naxus/orm/pg-cell": "PgCell",
         "@naxus/orm/pg-statement": "PgStatement",
         "@naxus/app": "ApiApplication",
+        "@naxus/process/process": "Process",
         "@naxus/http": ("CookieOptions", "Controller", "HttpRequest", "Post", "Put",
                         "Delete", "Head", "Get", "HttpResponse", "HttpServer"),
     },

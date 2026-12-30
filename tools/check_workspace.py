@@ -35,10 +35,10 @@ def run(root, app, profile, expected):
         raise ValueError((app, profile, actual, expected))
 
 
-def copy_workspace(root, *, fixture=True):
+def copy_workspace(root, *, fixture=True, omit=()):
     shutil.copyfile(ROOT / "naxus.workspace.toml", root / "naxus.workspace.toml")
     for folder in boundaries.MEMBERS.values():
-        shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns(".naxus"))
+        shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns(".naxus", *omit))
 
     # Retain the M27.2 command-line ownership and isolation checks. The live
     # programs now need a browser and a loopback HTTP server (check_tags.py).
@@ -77,10 +77,12 @@ def copy_transport_fixture(root):
     Pin the matching old session fixtures here too. The live
     article application is exercised separately by check_article_replay.py.
     """
-    copy_workspace(root, fixture=False)
+    # Automatic discovery must see exactly the seven historical controllers.
+    # The current database-backed controllers need a different ArticleWrite.
+    copy_workspace(root, fixture=False, omit=("*-controller.nx",))
     for rel in ("apps/server/tags/tag-source.nx", "apps/server/tags/tags-controller.nx",
                 "apps/server/favorite-article/favorite-article-controller.nx",
-                "apps/server/main.nx", "apps/server/article-write.nx", "apps/server/auth/auth-controller.nx",
+                "apps/server/article-write.nx", "apps/server/auth/auth-controller.nx",
                 "apps/server/auth/session-cookies.nx", "apps/server/auth/registration-controller.nx",
                 "apps/client/tags/tags.html", "apps/client/auth/register.html", "apps/client/articles/article-row.nx",
                 "apps/client/home.html", "apps/client/home-component.nx", "apps/client/auth/session.html",
@@ -110,10 +112,9 @@ def update_transport_server(server):
                 name = line.split()[2]
                 assert (name, "@naxus/http") in boundaries.sdk_exports("server"), (path, name)
                 line = f'import {{ {name} }} from "@naxus/http";\n'
-            elif line.startswith('import { Application } from "@naxus/app/application"'):
-                line = 'import { ApiApplication } from "@naxus/app";\n'
-            elif line.startswith("@Application({ imports:"):
-                line = "@ApiApplication()\n"
+            elif path == server / "main.nx" and 'Controller } from "./' in line:
+                # Use the real runtime port option with the pinned handlers.
+                continue
             lines.append(line)
         source = "".join(lines)
         if path == server / "articles/articles-controller.nx":

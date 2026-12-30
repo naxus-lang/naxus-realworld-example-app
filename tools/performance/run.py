@@ -26,7 +26,7 @@ def builds(fixed, source, emit, rounds):
         with TemporaryDirectory(dir=fixed.parent) as temp:
             root = Path(temp)
             copy_reference(fixed, root/"angular")
-            workspace(root/"naxus", 19273)
+            workspace(root/"naxus")
             verify(source, root/"angular")
             for phase in ("new", "repeat"):
                 for pos, name in enumerate(order(i)):

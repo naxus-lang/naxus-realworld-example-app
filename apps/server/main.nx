@@ -7,6 +7,7 @@ import { RegistrationController } from "./auth/registration-controller.nx";
 import { AuthController } from "./auth/auth-controller.nx";
 import { ApiApplication } from "@naxus/app";
 import { HttpServer } from "@naxus/http";
+import { Process } from "@naxus/process/process";
 import { EditArticleController } from "./edit-article/edit-article-controller.nx";
 import { CreateArticleController } from "./create-article/create-article-controller.nx";
 import { TagsController } from "./tags/tags-controller.nx";
@@ -14,9 +15,28 @@ import { ArticlesController } from "./articles/articles-controller.nx";
 
 @ApiApplication()
 class App {
-  constructor(private server: HttpServer) {}
+  constructor(private process: Process, private server: HttpServer) {}
 
   run() {
-    return this.server.listen(19273);
+    let port = this.port();
+    if (port == 0) { return 1.0; }
+    return this.server.listen(port);
+  }
+
+  port(): int {
+    let args = this.process.args();
+    if (args.length() == 0) { return 19273; }
+    if (args.length() != 2) { return 0; }
+    if (args[0] != "--port") { return 0; }
+    let value = args[1];
+    let port = 0;
+    for (let i = 0; i < value.length(); i = i + 1) {
+      let digit = value.codePointAt(i) - 48;
+      if (digit < 0) { return 0; }
+      if (digit > 9) { return 0; }
+      port = port * 10 + digit;
+      if (port > 65535) { return 0; }
+    }
+    return port;
   }
 }

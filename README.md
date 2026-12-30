@@ -29,7 +29,31 @@ M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-real
 
     python3 -B tools/check_web_build.py
 
-[分離起動と同一オリジン](https://github.com/naxus-lang/naxus-docs/issues/127)は次の工程です。下記の M27 の起動・統合試験には旧形式のルートと生成 JS に依存する手順があります。言語別の配信と初期 HTML を含む組み立ては [#53](https://github.com/naxus-lang/naxus-docs/issues/53) の移行対象です。画面登録単独では API の中継や初期 HTML の生成は行いません。
+### Web と API の分離起動
+
+[分離起動に対応する開発 SDK](https://github.com/naxus-lang/naxus-docs/issues/127) を使います。ビルド後、[アプリ用の接続設定](docs/migrations.md)がある端末で API を起動します。既定ポートは 19273 です。
+
+```sh
+.naxus/out/server/release/server --port 19273
+```
+
+別の端末で Web を起動します。Debug の場合は両方の `release` を `debug` に替えます。
+
+```sh
+.naxus/out/client/release/.naxus-web/native --port 8081 --api-port 19273
+```
+
+`http://127.0.0.1:8081/article/first` には画面の入口 HTML が返ります。同じオリジンの `/api/tags` はポート 19273 の API に届きます。API を停止しても Web の画面と公開資産は配信され、API を再起動すると同じ接続先を使えます。Web を止めても API への直接要求は続けられます。
+
+[分離起動試験](tools/check_delivery.py) は一時 PostgreSQL と上記の 4 メンバーを使い、両構成の新規・増分ビルド後に 13 画面、公開資産、直通との応答比較、切断・時間切れ・復帰を確認します。隣に本体の `naxus/` がある配置で、開発 SDK、Node.js 26、PostgreSQL のコマンドを PATH に設定して実行します。
+
+```sh
+python3 -B tools/check_delivery.py
+```
+
+ビルド済みの Web と API を使う場合は、`python3 -B tools/check_delivery.py --chrome "$CHROME" release` で専用プロファイルの Chrome を起動できます。`CHROME` には実行ファイルのパスを指定します。プライバシーポリシーの直接表示、記事一覧への遷移、遅延モジュールの読み込み、同一オリジンの API と CSP を確認します。
+
+入口 HTML の入力・セッション復帰用スクリプトには、起動時に計算した内容のハッシュを CSP に指定します。下記の M27 の起動・統合試験には旧形式のルートと生成 JS に依存する手順があります。認証復帰と SSR の接続確認は [#66](https://github.com/naxus-lang/naxus-docs/issues/66)、言語別の配信と全描画方式を含む組み立ては [#53](https://github.com/naxus-lang/naxus-docs/issues/53) の移行対象です。
 
 ## 移植の基準
 

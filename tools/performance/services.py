@@ -174,7 +174,7 @@ def stacks(fixed):
         with socket.socket() as reserve:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
-            workspace(root, port)
+            workspace(root)
             naxus(root)
             out = root / ".naxus/out/client/release"
             (out / "main.mjs").write_bytes((out / "ja/main.mjs").read_bytes())
@@ -183,7 +183,7 @@ def stacks(fixed):
         db.sql(SEED_ROWS)
         sql = reference_db(db, fixed)
         bridge = secrets.token_hex(32)
-        native = sp.Popen([root / ".naxus/out/server/release/server"], cwd=root,
+        native = sp.Popen([root / ".naxus/out/server/release/server", "--port", str(port)], cwd=root,
                           env=dict(env, REALWORLD_BRIDGE=bridge), stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         stack.callback(native.wait, timeout=10)
         stack.callback(native.terminate)

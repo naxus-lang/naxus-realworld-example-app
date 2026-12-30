@@ -85,14 +85,10 @@ def adapt(fixed):
     return checksum(src), checksum(dst)
 
 
-def workspace(root, port):
+def workspace(root):
     root.mkdir()
     copy_workspace(root, fixture=False)
     workers(root, COMPILER, 1)
-    entry = root / "apps/server/main.nx"
-    content = entry.read_text()
-    assert content.count("listen(19273)") == 1
-    entry.write_text(content.replace("listen(19273)", f"listen({port})"))
 
 
 def naxus(root):
