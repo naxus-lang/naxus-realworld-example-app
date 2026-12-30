@@ -1,0 +1,33 @@
+import { PublicApi } from "@naxus/public-get";
+import { PublicPath } from "@naxus/public-get";
+
+// Native initial data only. Browser API traffic has its own credentials
+// and is never a source of public route declarations.
+class PublicReads {
+
+  paths(): List<PublicPath> {
+    let paths = new List<PublicPath> {};
+    paths.add(new PublicPath { pattern: "/api/tags", queryKeys: "" });
+    paths.add(new PublicPath { pattern: "/api/articles", queryKeys: "tag author favorited offset limit" });
+    paths.add(new PublicPath { pattern: "/api/articles/:slug", queryKeys: "" });
+    paths.add(new PublicPath { pattern: "/api/articles/:slug/comments", queryKeys: "" });
+    paths.add(new PublicPath { pattern: "/api/profiles/:username", queryKeys: "" });
+    return paths;
+  }
+
+  reserved(): List<string> {
+    let reserved = new List<string> {};
+    reserved.add("/api/articles/feed");
+    return reserved;
+  }
+
+  loopback(port: int): boolean {
+    let api = new PublicApi {};
+    return api.loopback(port, this.paths(), this.reserved());
+  }
+
+  https(host: string, port: int): boolean {
+    let api = new PublicApi {};
+    return api.https(host, port, this.paths(), this.reserved());
+  }
+}
