@@ -1,0 +1,4 @@
+struct ActivityModel {
+  active: int = 0;
+  text: string = "";
+}

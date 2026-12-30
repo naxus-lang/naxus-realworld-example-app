@@ -1,8 +1,8 @@
 import { ArticleStore } from "../articles/article-store.nx";
-import { Controller } from "@naxus/http/controller";
-import { Post } from "@naxus/http/post";
-import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
+import { Controller } from "@naxus/http";
+import { Post } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
+import { HttpResponse } from "@naxus/http";
 import { CreateArticleRequest } from "contracts/create-article-request";
 import { ValidationDto } from "contracts/validation-dto";
 import { ValidationIssueDto } from "contracts/validation-issue-dto";

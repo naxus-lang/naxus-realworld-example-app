@@ -1,6 +1,6 @@
 import { Bridge } from "./bridge.nx";
-import { CookieOptions } from "@naxus/http/cookie-options";
-import { HttpRequest } from "@naxus/http/http-request";
+import { CookieOptions } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
 
 // The adapter replaces all client cookies. Trust the internal envelope only
 // after checking its per-process capability, even on the loopback listener.

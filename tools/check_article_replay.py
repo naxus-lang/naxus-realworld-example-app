@@ -252,12 +252,15 @@ def workers(root, compiler, count):
     if count == 4:
         return
     folder = root / "apps/server"
-    for file in ("web-module.nx","http-config.nx"):
-        source = (compiler/"examples/web"/file).read_text()
-        (folder/file).write_text(source.replace("limits(4,",f"limits({count},"))
-    main = folder/"main.nx"
-    main.write_text('import { WebModule } from "./web-module.nx";\n'
-                    + main.read_text().replace("imports: [AuthController","imports: [WebModule, AuthController"))
+    source = (compiler / "examples/web/http-config.nx").read_text()
+    assert source.count("limits(4,") == 1
+    (folder / "http-config.nx").write_text(source.replace("limits(4,", f"limits({count},"))
+    main = folder / "main.nx"
+    app = main.read_text()
+    assert app.count("private server: HttpServer)") == app.count("return this.server.listen(") == 1
+    main.write_text('import { HttpConfig } from "./http-config.nx";\n' + app.replace(
+        "private server: HttpServer)", "private server: HttpServer, private config: HttpConfig)").replace(
+        "return this.server.listen(", "this.config.configure();\n    return this.server.listen("))
 
 
 def run(profile, count, args):

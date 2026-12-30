@@ -1,0 +1,6 @@
+struct ReviewModel {
+  endpoint: string = "";
+  done: boolean = false;
+  target: string = "";
+  revision: int = 0;
+}

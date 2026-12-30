@@ -65,7 +65,7 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
 | 循環を作らない逆依存、アプリ間の通常・開発依存宣言 | 通過 | 拒否 |
 | 共有側に追加した内部クラスの直接 import | 通過 | 拒否 |
 
-アプリ側ではメンバーと依存宣言を照合し、全 .nx のパッケージ間 import を公開パスと型名の組で検査します。現時点の単一名の import 構文に限定しています。公式 SDK は [許可一覧](tools/boundaries.py) にある client 用の11型と server 用の17型に分け、共有側には許可しません。共有パスの越境や型名の誤りなど112件と公式パスの誤用56件を合わせた168件のうち16件は SDK 単体の check を通過するため、変更時は Workspace 試験も実行します。
+アプリ側ではメンバーと依存宣言を照合し、全 .nx のパッケージ間 import を公開パスと型名の組で検査します。現時点の単一名の import 構文に限定しています。公式 SDK は [許可一覧](tools/boundaries.py) にある client 用の11型と server 用の17型に分け、共有側には許可しません。Workspace 試験では共有パスの越境や型名の誤りなど112件と、公式パスの誤用56件を検査します。複数の型を公開するパスでも、型ごとに許可しない組み合わせを確かめます。
 
 ### 共有 DTO の所有権
 
@@ -101,8 +101,8 @@ M27.2 の通常のアプリ本体では所有するリストを返す関数の�
 - [記事一覧](apps/server/articles/article-sql.nx) は PostgreSQL から取得します。作成日時の降順で、同時刻なら id の降順です。お気に入り件数と閲覧者の登録状態は同じ DB から取得します。
 - tag、author、favorited は完全一致で、指定した条件をすべて満たす記事を選びます。favorited は指定ユーザーのお気に入りで絞る条件です。応答の favorited と following は閲覧者によって変わります。未指定と空文字では絞り込まず、空白はそのまま使います。
 - キーと値を個別に符号化します。受信時には生の & と最初の = で区切り、+ を空白にしてからパーセント復号を1回行います。未知キーを無視し、既知キーの重複は同値でも422です。不正なパーセント表記と UTF-8 は400、既知の文字列項目の NUL は422です。
-- offset は既定0・最小0、limit は既定20・最小1です。画面で空にした値は未指定です。API では空の値を指定すると0です。前後の空白、符号、先頭ゼロ、正確な整数になる小数・指数、符号なしの 0x・0o・0b 表記をクエリで受け取ります。両項目の上限は 4,294,967,295 です。移植元（2a8ad33）で SQL の値が変わった境界を採用しました。1.00000000000000001 や 1e-400 の丸め、2^32 以上の桁落ちは再現せず422を返します。
-- HTTP 200 の application/json は [MultipleArticlesDto](packages/contracts/src/multiple-articles-dto.nx) として検査します。articlesCount はページ適用前の総数です。総数が正でも空ページは成功です。[ArticleDto](packages/contracts/src/article-dto.nx) と [AuthorDto](packages/contracts/src/author-dto.nx) は全キー必須で、description・bio・image だけが null を許可します。空文字・空配列・重複タグを維持します。数値は符号付き64ビットの範囲で正確に読み、件数の負値と重複 slug を拒否します。
+- offset は既定0・最小0、limit は既定20・最小1です。画面で空にした値は未指定です。API では空の値を指定すると0です。前後の空白、符号、先頭ゼロ、正確な整数になる小数・指数、符号なしの 0x・0o・0b 表記をクエリで受け取ります。両項目は `int` で扱い、上限は 2,147,483,647 です。移植元（2a8ad33）で許容した値でも、上限超過や 1.00000000000000001、1e-400 のような丸めが必要な値には422を返します。
+- HTTP 200 の application/json は [MultipleArticlesDto](packages/contracts/src/multiple-articles-dto.nx) として検査します。articlesCount はページ適用前の総数です。総数が正でも空ページは成功です。[ArticleDto](packages/contracts/src/article-dto.nx) と [AuthorDto](packages/contracts/src/author-dto.nx) は全キー必須で、description・bio・image だけが null を許可します。空文字・空配列・重複タグを維持します。件数は `int` の範囲で読み取り、負値と重複 slug を拒否します。
 - HTTP 422 は [ValidationDto](packages/contracts/src/validation-dto.nx) で読み、同じ項目の複数の code を順番どおりに表示します。400・500 などの [ErrorDto](packages/contracts/src/error-dto.nx) は任意の params 内で文字列と数値を区別します。形式不明でも HTTP コードを残します。サーバーから受け取った本文全体は表示しません。
 - 応答の検査が完了してから一覧、総数、適用条件を一緒に更新します。異常時・取消時は直前の成功結果を維持します。再検索と画面破棄で旧要求を取り消します。
 
@@ -112,7 +112,7 @@ M27.2 の通常のアプリ本体では所有するリストを返す関数の�
 
     python3 -B tools/check_articles.py
 
-[記事一覧試験](tools/check_articles.py) は移植元の比較基準（Angular・NestJS 版 2a8ad33） を一時 PostgreSQL で実行した[69件の記録](tools/fixtures/article-cases.jsonl)と[基準の応答](tools/fixtures/articles.json)を使います。Native で照合する66件は一致50件、精度・範囲と不正入力の扱いを変えた16件です。古い記事を16件追加する試験は一時コピー内で行います。認証済みの応答と400・500の3件はブラウザへの応答を再生します。認証処理は含みません。--native-only は Chrome の試験を省きます。
+[記事一覧試験](tools/check_articles.py) は移植元の比較基準（Angular・NestJS 版 2a8ad33） を一時 PostgreSQL で実行した[69件の記録](tools/fixtures/article-cases.jsonl)と[基準の応答](tools/fixtures/articles.json)を使います。Native で照合する66件は一致48件、精度・範囲と不正入力の扱いを変えた18件です。古い記事を16件追加する試験は一時コピー内で行います。認証済みの応答と400・500の3件はブラウザへの応答を再生します。認証処理は含みません。--native-only は Chrome の試験を省きます。
 
 ### POST /api/articles の契約
 

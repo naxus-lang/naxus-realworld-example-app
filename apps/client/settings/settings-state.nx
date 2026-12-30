@@ -1,30 +1,26 @@
+import { SettingsModel } from "./settings-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
 import { SettingsForm } from "./settings-form.nx";
 
-@State()
+@State(SettingsModel)
 class SettingsState {
-  private name: string = "";
-  private email: string = "";
-  private bio: string = "";
-  private image: string = "";
-  private bioMode: string = "";
-  private imageMode: string = "";
-
   @Action(SettingsForm)
-  edit(value: SettingsForm): void {
-    this.name = value.username;
-    this.email = value.email;
-    this.bio = value.bio;
-    this.image = value.image;
-    this.bioMode = value.bioMode;
-    this.imageMode = value.imageMode;
+  edit(ctx: StateContext<SettingsModel>, value: SettingsForm): void {
+    ctx.setState(patch({
+      name: value.username,
+      email: value.email,
+      bio: value.bio,
+      image: value.image,
+      bioMode: value.bioMode,
+      imageMode: value.imageMode
+    }));
   }
 
   @Selector()
-  draft(): SettingsForm {
-    return new SettingsForm { username: this.name, email: this.email, bio: this.bio, image: this.image,
-      bioMode: this.bioMode, imageMode: this.imageMode };
+  draft(model: SettingsModel): SettingsForm {
+    return new SettingsForm { username: model.name, email: model.email, bio: model.bio, image: model.image,
+      bioMode: model.bioMode, imageMode: model.imageMode };
   }
 }

@@ -1,8 +1,8 @@
 import { ArticleStore } from "./article-store.nx";
-import { Controller } from "@naxus/http/controller";
-import { Get } from "@naxus/http/get";
-import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
+import { Controller } from "@naxus/http";
+import { Get } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
+import { HttpResponse } from "@naxus/http";
 import { ValidationIssueDto } from "contracts/validation-issue-dto";
 import { ValidationDto } from "contracts/validation-dto";
 import { ArticleWrite } from "../article-write.nx";
@@ -30,7 +30,6 @@ class ArticlesController {
     let fractional = false;
     if (kind == "integer") {
       if (value < min) { below = true; }
-      if (4294967295 < value) { above = true; }
     }
     if (kind == "invalid") { below = true; fractional = true; }
     if (kind == "negativeFraction") { below = true; fractional = true; }
@@ -83,9 +82,9 @@ class ArticlesController {
       favorite = q.first("favorited");
     }
     let offset = this.pageValue(q, error.errors, "offset", 0, 0,
-      "offset must not be less than 0", "offset must be an integer number", "offset must not be greater than 4294967295");
+      "offset must not be less than 0", "offset must be an integer number", "offset must not be greater than 2147483647");
     let limit = this.pageValue(q, error.errors, "limit", 20, 1,
-      "limit must not be less than 1", "limit must be an integer number", "limit must not be greater than 4294967295");
+      "limit must not be less than 1", "limit must be an integer number", "limit must not be greater than 2147483647");
     if (0 < error.errors.length()) {
       return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
     }

@@ -1,6 +1,6 @@
 import { SessionCookies } from "./auth/session-cookies.nx";
-import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
+import { HttpRequest } from "@naxus/http";
+import { HttpResponse } from "@naxus/http";
 import { ErrorCode } from "error-code/error-code";
 import { InputError } from "./input-error.nx";
 

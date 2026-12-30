@@ -1,15 +1,14 @@
+import { CommentModel } from "./comment-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
 import { CommentDraft } from "./comment-draft.nx";
 
-@State()
+@State(CommentModel)
 class CommentState {
-  private text: string = "";
-
   @Action(CommentDraft)
-  edit(value: CommentDraft): void { this.text = value.body; }
+  edit(ctx: StateContext<CommentModel>, value: CommentDraft): void { ctx.setState(patch({ text: value.body })); }
 
   @Selector()
-  draft(): CommentDraft { return new CommentDraft { body: this.text }; }
+  draft(model: CommentModel): CommentDraft { return new CommentDraft { body: model.text }; }
 }

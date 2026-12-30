@@ -1,0 +1,7 @@
+struct ResultModel {
+  revision: int = 0;
+  data: string = "";
+  op: string = "";
+  accepted: boolean = false;
+  viewer: string = "";
+}

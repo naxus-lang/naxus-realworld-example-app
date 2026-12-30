@@ -68,9 +68,10 @@ class ArticleStore {
         let digit = version.codePointAt(j) - 48;
         if (digit < 0) { return "invalid"; }
         if (digit > 9) { return "invalid"; }
+        if (n > 214748364) { return "invalid"; }
+        if (n == 214748364) { if (digit > 7) { return "invalid"; } }
         n = n * 10 + digit;
       }
-      if (n > 2147483647) { return "invalid"; }
     }
     let args = new List<string> {};
     args.add(actor);

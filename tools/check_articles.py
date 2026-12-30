@@ -23,7 +23,7 @@ CASES = {r["case"]: r for r in map(json.loads, (FIXTURES / "article-cases.jsonl"
 ARCHIVE = ["defaultPage", "nextPage", "endPage"]
 # These require a viewer or injected failures on the reference application.
 REPLAY = ["viewer", "badRequest", "unexpected"]
-UPPER = {"safe", "edge", "loss", "max64", "over64", "largeLimit", "skip32", "skip32next",
+UPPER = {"int32", "max32", "safe", "edge", "loss", "max64", "over64", "largeLimit", "skip32", "skip32next",
          "cap32", "safeLimit", "edgePlusTwo"}
 DIFFER = UPPER | {"round", "tiny", "percent", "brokenUTF8", "withNullByte"}
 
@@ -40,7 +40,7 @@ def validation(field, reason):
 def oracle(row):
     name = row["case"]
     if name in UPPER:
-        return 422, validation(row["query"].split("=")[0], "not be greater than 4294967295")
+        return 422, validation(row["query"].split("=")[0], "not be greater than 2147483647")
     if name in {"round", "tiny"}:
         return 422, validation(row["query"].split("=")[0], "be an integer number")
     if name in {"percent", "brokenUTF8"}:
@@ -75,7 +75,10 @@ def native_cases(port, profile):
             compare(port, dict(CASES[expected], query=query))
     for q, expected in [("limit=2.00e0", "hex"), ("limit=200e-2", "hex"),
                         ("limit=%E3%80%802%C2%A0", "hex"), ("limit=0.5", "negativeDecimal"),
-                        ("offset=0e999999999999", "default"), ("limit=4294967295", "default"),
+                        ("offset=0e999999999999", "default"), ("limit=2147483647", "default"),
+                        ("limit=2147483648", "cap32"), ("limit=4294967295", "cap32"),
+                        ("offset=0x7fffffff", "max31"), ("offset=0x80000000", "int32"),
+                        ("limit=2147483648e0", "cap32"),
                         ("offset=4294967296", "skip32"), ("limit=2e-9999999", "negativeDecimal"),
                         ("limit=1.1e1", "default"), ("tag=+a+b+", "missing")]:
         compare(port, dict(CASES[expected], query=q))

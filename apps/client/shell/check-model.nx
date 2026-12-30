@@ -1,0 +1,3 @@
+struct CheckModel {
+  requests: int = 0;
+}

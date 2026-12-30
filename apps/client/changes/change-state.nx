@@ -1,3 +1,4 @@
+import { ChangeModel } from "./change-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
@@ -5,31 +6,27 @@ import { Change } from "./change.nx";
 
 // A mounted command consumer observes only the next revision. Connecting
 // another screen must never turn the last dispatch into a new request.
-@State()
+@State(ChangeModel)
 class ChangeState {
-  private revision: int = 0;
-  private op: string = "";
-  private subject: string = "";
-  private id: int = 0;
-  private data: string = "";
-
   @Action(Change)
-  request(action: Change): void {
-    this.op = action.operation;
-    this.subject = action.target;
-    this.id = action.number;
-    this.data = action.payload;
-    this.revision = this.revision + 1;
+  request(ctx: StateContext<ChangeModel>, action: Change): void {
+    ctx.setState(patch({
+      op: action.operation,
+      subject: action.target,
+      id: action.number,
+      data: action.payload,
+      revision: ctx.getState().revision + 1
+    }));
   }
 
   @Selector()
-  sequence(): int { return this.revision; }
+  sequence(model: ChangeModel): int { return model.revision; }
   @Selector()
-  operation(): string { return this.op; }
+  operation(model: ChangeModel): string { return model.op; }
   @Selector()
-  target(): string { return this.subject; }
+  target(model: ChangeModel): string { return model.subject; }
   @Selector()
-  number(): int { return this.id; }
+  number(model: ChangeModel): int { return model.id; }
   @Selector()
-  payload(): string { return this.data; }
+  payload(model: ChangeModel): string { return model.data; }
 }

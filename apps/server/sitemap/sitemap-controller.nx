@@ -1,6 +1,6 @@
-import { Controller } from "@naxus/http/controller";
-import { Get } from "@naxus/http/get";
-import { HttpRequest } from "@naxus/http/http-request";
+import { Controller } from "@naxus/http";
+import { Get } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
 import { ArticleStore } from "../articles/article-store.nx";
 import { ArticleWrite } from "../article-write.nx";
 

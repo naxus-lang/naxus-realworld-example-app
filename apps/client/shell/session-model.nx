@@ -1,0 +1,6 @@
+struct SessionModel {
+  phase: string = "waiting";
+  username: string = "";
+  foreground: boolean = false;
+  revision: int = 0;
+}

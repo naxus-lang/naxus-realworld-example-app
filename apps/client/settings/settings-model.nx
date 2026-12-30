@@ -1,0 +1,8 @@
+struct SettingsModel {
+  name: string = "";
+  email: string = "";
+  bio: string = "";
+  image: string = "";
+  bioMode: string = "";
+  imageMode: string = "";
+}

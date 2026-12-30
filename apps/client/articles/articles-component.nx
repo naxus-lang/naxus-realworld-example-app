@@ -127,13 +127,17 @@ class ArticlesComponent {
     if (this.start > this.size) { this.move(this.start - this.size); }
     else { this.move(0); }
   }
-  next(): void { this.move(this.start + this.size); }
+  next(): void {
+    if (this.start >= 0) {
+      if (this.size <= 2147483647 - this.start) { this.move(this.start + this.size); }
+    }
+  }
 
   number(value: string, fallback: int): int {
     if (value == "") { return fallback; }
     let n = Json.decodeStrict<PageNumber>('{"value":' + value + '}');
     if (Json.peekDecodeOk() == false) { return -1; }
-    if (n.value > 4294967295) { return -1; }
+    if (n.value < 0) { return -1; }
     if (this.http.decimal(n.value) != value) { return -1; }
     return n.value;
   }
@@ -221,7 +225,7 @@ class ArticlesComponent {
 
   invalidPage(): void {
     this.track(0);
-    this.message = "開始位置は0以上、表示件数は1以上の半角整数で入力してください（上限4294967295）";
+    this.message = "開始位置は0以上、表示件数は1以上の半角整数で入力してください（上限2147483647）";
   }
 
   cancel(): void {
@@ -304,7 +308,7 @@ class ArticlesComponent {
     this.rows = items;
     this.total = page.articlesCount;
     this.pageReady = true;
-    this.more = this.start + this.size < this.total;
+    this.more = this.size < this.total - this.start;
     this.applied = this.pending;
     this.message = "このページに記事はありません";
     if (page.articles.length() > 0) { this.message = this.http.decimal(page.articles.length()) + " 件を表示"; }

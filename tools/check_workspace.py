@@ -74,6 +74,33 @@ def copy_transport_fixture(root):
                 ["git", "show", "4c8d0dc:" + relative.as_posix()], cwd=ROOT))
 
 
+    update_transport_server(root / "apps/server")
+
+
+def update_transport_server(server):
+    """Keep historical responses and use today's public HTTP imports and int width."""
+    for path in server.rglob("*.nx"):
+        original = path.read_text()
+        lines = []
+        for line in original.splitlines(keepends=True):
+            if line.startswith("import { ") and ' from "@naxus/http/' in line:
+                name = line.split()[2]
+                assert (name, "@naxus/http") in boundaries.sdk_exports("server"), (path, name)
+                line = f'import {{ {name} }} from "@naxus/http";\n'
+            elif line.startswith('import { Application } from "@naxus/app/application"'):
+                line = 'import { ApiApplication } from "@naxus/app";\n'
+            elif line.startswith("@Application({ imports:"):
+                line = "@ApiApplication()\n"
+            lines.append(line)
+        source = "".join(lines)
+        if path == server / "articles/articles-controller.nx":
+            upper = "      if (4294967295 < value) { above = true; }\n"
+            assert upper in source
+            source = source.replace(upper, "").replace("4294967295", "2147483647")
+        if source != original:
+            path.write_text(source)
+
+
 def fingerprints(root, app):
     out = root / ".naxus/out" / app
     return {f.relative_to(out): sha256(f.read_bytes()).digest()
@@ -145,11 +172,11 @@ def negative(root, app, other):
 
     entry = base / "main.nx"
     source = entry.read_text()
-    for source_path, type_name in boundaries.SDK[other].items():
+    for type_name, source_path in boundaries.sdk_exports(other):
         entry.write_text(f'import {{ {type_name} }} from "{source_path}";\n' + source)
         reject(root, app, "non-public import")
-    for source_path in boundaries.SDK[app]:
-        entry.write_text(f'import {{ Wrong }} from "{source_path}";\n' + source)
+    for type_name, source_path in boundaries.sdk_exports(app):
+        entry.write_text(f'import {{ Wrong{type_name} }} from "{source_path}";\n' + source)
         reject(root, app, "non-public import")
     entry.write_text(source)
     for public in boundaries.PUBLIC:

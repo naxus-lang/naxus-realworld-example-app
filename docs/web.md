@@ -40,7 +40,7 @@
 
 - 一覧は既定で全記事です。例として /?tag=tag1&author=local_peer&offset=0&limit=10 を直接開けます。favorited はお気に入りにした人の名前です。/?type=feed は閲覧者がフォローしている人の投稿で、サーバーへ送る条件は offset、limit だけです。未ログインならログイン導線を表示します。
 - プロフィールは /profile/local_peer?tab=posts と /profile/local_peer?tab=favorites を使います。名前はルートから取得します。前者は author、後者は favorited を指定し、プロフィールの閲覧者と検索対象者を区別します。
-- [ホーム](../apps/client/home-component.nx) と [プロフィール](../apps/client/pages/profile-component.nx) は表示前に ActivatedRoute から条件を読み、[ListState](../apps/client/articles/list-state.nx) に反映します。[タグ](../apps/client/tags/tags-component.nx)、検索、ページ送りも同じ State を使います。ページ送りは適用した条件を使い、未送信の入力を混ぜません。ページ数値は画面では 0 または先頭ゼロのない正の十進整数に限ります。空欄は未指定です。開始位置は0以上、件数は1以上で、ともに上限は4294967295です。
+- [ホーム](../apps/client/home-component.nx) と [プロフィール](../apps/client/pages/profile-component.nx) は表示前に ActivatedRoute から条件を読み、[ListState](../apps/client/articles/list-state.nx) に反映します。[タグ](../apps/client/tags/tags-component.nx)、検索、ページ送りも同じ State を使います。ページ送りは適用した条件を使い、未送信の入力を混ぜません。ページ数値は画面では 0 または先頭ゼロのない正の十進整数に限ります。空欄は未指定です。開始位置は0以上、件数は1以上で、ともに上限は2147483647です。
 - パスの切り替えは Router が担当します。同じパスのクエリは [index.html](../apps/client/index.html) が明示操作で生成されたクエリを履歴に追加します。戻る・進むと同じパスへのリンクでは、維持された画面に再読込を通知します。履歴への再追加はしません。別パスに移った場合は破棄済みの画面へ通知しません。API の判断や入力データはこのスクリプトに置きません。
 - [一覧](../apps/client/articles/articles-component.nx) は厳密な整数、件数、slug の重複を検査した後に表示を更新します。匿名のままの再確認では検索を中断しません。本人が切り替わる可能性のある再確認では旧一覧を消して再取得します。お気に入り件数は全利用者の合計、ボタンの状態はその閲覧者のものです。
 

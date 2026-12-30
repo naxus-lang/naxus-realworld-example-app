@@ -1,0 +1,10 @@
+struct ListModel {
+  revision: int = 0;
+  view: string = "";
+  topic: string = "";
+  writer: string = "";
+  reader: string = "";
+  start: string = "";
+  size: string = "";
+  record: boolean = false;
+}

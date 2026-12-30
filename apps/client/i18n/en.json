@@ -13,7 +13,7 @@
   "すべて": "All",
   "読み込み中": "Loading…",
   "要求を送信できませんでした": "Could not send the request",
-  "開始位置は0以上、表示件数は1以上の半角整数で入力してください（上限4294967295）": "Enter a whole number from 0 for offset and 1 for limit. Maximum 4294967295.",
+  "開始位置は0以上、表示件数は1以上の半角整数で入力してください（上限2147483647）": "Enter a whole number from 0 for offset and 1 for limit. Maximum 2147483647.",
   "検索を取り消しました": "Search canceled",
   "入力を確認してください": "Check your input",
   "フィードにはログインが必要です": "Sign in to see your feed",
@@ -335,9 +335,9 @@
   "文字列を入力してください": "Expected text",
   "設定の入力内容を確認してください": "Check your settings",
   "開始位置は整数で指定してください": "Offset must be an integer",
-  "開始位置の上限は4294967295です": "Offset cannot exceed 4294967295",
+  "開始位置の上限は2147483647です": "Offset cannot exceed 2147483647",
   "開始位置は0以上で指定してください": "Offset must be at least 0",
   "表示件数は整数で指定してください": "Limit must be an integer",
-  "表示件数の上限は4294967295です": "Limit cannot exceed 4294967295",
+  "表示件数の上限は2147483647です": "Limit cannot exceed 2147483647",
   "表示件数は1以上で指定してください": "Limit must be at least 1"
 }

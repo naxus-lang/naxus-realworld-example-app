@@ -1,38 +1,32 @@
+import { ListModel } from "./list-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
 import { ListQuery } from "./list-query.nx";
 
 // One active list. The route installs a snapshot before mounting its children.
-@State()
+@State(ListModel)
 class ListState {
-  private revision: int = 0;
-  private view: string = "";
-  private topic: string = "";
-  private writer: string = "";
-  private reader: string = "";
-  private start: string = "";
-  private size: string = "";
-  private record: boolean = false;
-
   @Action(ListQuery)
-  apply(q: ListQuery): void {
-    this.view = q.mode;
-    this.topic = q.tag;
-    this.writer = q.author;
-    this.reader = q.favorited;
-    this.start = q.offset;
-    this.size = q.limit;
-    this.record = q.push;
-    this.revision = this.revision + 1;
+  apply(ctx: StateContext<ListModel>, q: ListQuery): void {
+    ctx.setState(patch({
+      view: q.mode,
+      topic: q.tag,
+      writer: q.author,
+      reader: q.favorited,
+      start: q.offset,
+      size: q.limit,
+      record: q.push,
+      revision: ctx.getState().revision + 1
+    }));
   }
 
   @Selector()
-  sequence(): int { return this.revision; }
+  sequence(model: ListModel): int { return model.revision; }
 
   @Selector()
-  current(): ListQuery {
-    return new ListQuery { mode: this.view, tag: this.topic, author: this.writer, favorited: this.reader,
-      offset: this.start, limit: this.size, push: this.record };
+  current(model: ListModel): ListQuery {
+    return new ListQuery { mode: model.view, tag: model.topic, author: model.writer, favorited: model.reader,
+      offset: model.start, limit: model.size, push: model.record };
   }
 }

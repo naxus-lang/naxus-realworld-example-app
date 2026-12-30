@@ -1,41 +1,42 @@
 import { InspectChange } from "../changes/inspect-change.nx";
+import { ReviewModel } from "./review-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
 import { Review } from "./review.nx";
 
-@State()
+@State(ReviewModel)
 class ReviewState {
-  private endpoint: string = "";
-  private done: boolean = false;
-  private target: string = "";
-  private revision: int = 0;
-
   @Action(Review)
-  request(action: Review): void {
-    this.endpoint = "";
-    this.done = action.resolved;
-    this.target = action.slug;
-    this.revision = this.revision + 1;
+  request(ctx: StateContext<ReviewModel>, action: Review): void {
+    ctx.setState(patch({
+      endpoint: "",
+      done: action.resolved,
+      target: action.slug,
+      revision: ctx.getState().revision + 1
+    }));
   }
 
   @Action(InspectChange)
-  inspect(action: InspectChange): void {
-    this.endpoint = action.path;
-    this.done = false;
-    if (action.path == "") { this.done = true; }
-    this.revision = this.revision + 1;
+  inspect(ctx: StateContext<ReviewModel>, action: InspectChange): void {
+    let resolved = false;
+    if (action.path == "") { resolved = true; }
+    ctx.setState(patch({
+      endpoint: action.path,
+      done: resolved,
+      revision: ctx.getState().revision + 1
+    }));
   }
 
   @Selector()
-  path(): string { return this.endpoint; }
+  path(model: ReviewModel): string { return model.endpoint; }
 
   @Selector()
-  resolved(): boolean { return this.done; }
+  resolved(model: ReviewModel): boolean { return model.done; }
 
   @Selector()
-  slug(): string { return this.target; }
+  slug(model: ReviewModel): string { return model.target; }
 
   @Selector()
-  sequence(): int { return this.revision; }
+  sequence(model: ReviewModel): int { return model.revision; }
 }

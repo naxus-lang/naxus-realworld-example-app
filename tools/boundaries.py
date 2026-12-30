@@ -57,19 +57,17 @@ SDK = {
         "@naxus/orm/pg-column": "PgColumn",
         "@naxus/orm/pg-cell": "PgCell",
         "@naxus/orm/pg-statement": "PgStatement",
-        "@naxus/app/application": "Application",
-        "@naxus/http/cookie-options": "CookieOptions",
-        "@naxus/http/controller": "Controller",
-        "@naxus/http/http-request": "HttpRequest",
-        "@naxus/http/post": "Post",
-        "@naxus/http/put": "Put",
-        "@naxus/http/delete": "Delete",
-        "@naxus/http/head": "Head",
-        "@naxus/http/get": "Get",
-        "@naxus/http/http-response": "HttpResponse",
-        "@naxus/http/http-server": "HttpServer",
+        "@naxus/app": "ApiApplication",
+        "@naxus/http": ("CookieOptions", "Controller", "HttpRequest", "Post", "Put",
+                        "Delete", "Head", "Get", "HttpResponse", "HttpServer"),
     },
 }
+
+def sdk_exports(member):
+    for source, items in SDK.get(member, {}).items():
+        for name in (items,) if isinstance(items, str) else items:
+            yield name, source
+
 
 # Skip comments and literals so examples in strings cannot become imports.
 TOKENS = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\w+|[^\s]""", re.S)
@@ -109,7 +107,7 @@ def check(root: Path):
             for name, source in imports(path):
                 if source.startswith(("./", "../")) and (path.parent / source).resolve().is_relative_to(base):
                     continue
-                if SDK.get(member, {}).get(source) == name:
+                if (name, source) in sdk_exports(member):
                     continue
                 if member not in APPS or PUBLIC.get(source) != name:
                     raise ValueError(f"{path}: non-public import {name} from {source}")

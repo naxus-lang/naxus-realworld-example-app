@@ -1,8 +1,8 @@
-import { Controller } from "@naxus/http/controller";
-import { Get } from "@naxus/http/get";
-import { Post } from "@naxus/http/post";
-import { Delete } from "@naxus/http/delete";
-import { HttpRequest } from "@naxus/http/http-request";
+import { Controller } from "@naxus/http";
+import { Get } from "@naxus/http";
+import { Post } from "@naxus/http";
+import { Delete } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
 import { ArticleWrite } from "../article-write.nx";
 import { ArticleStore } from "../articles/article-store.nx";
 import { ArticleSql } from "../articles/article-sql.nx";

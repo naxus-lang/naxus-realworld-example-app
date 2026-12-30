@@ -30,10 +30,10 @@ class ErrorText {
     if (code == "Expected a string") { return "文字列を入力してください"; }
     if (code == "Invalid settings") { return "設定の入力内容を確認してください"; }
     if (code == "offset must be an integer number") { return "開始位置は整数で指定してください"; }
-    if (code == "offset must not be greater than 4294967295") { return "開始位置の上限は4294967295です"; }
+    if (code == "offset must not be greater than 2147483647") { return "開始位置の上限は2147483647です"; }
     if (code == "offset must not be less than 0") { return "開始位置は0以上で指定してください"; }
     if (code == "limit must be an integer number") { return "表示件数は整数で指定してください"; }
-    if (code == "limit must not be greater than 4294967295") { return "表示件数の上限は4294967295です"; }
+    if (code == "limit must not be greater than 2147483647") { return "表示件数の上限は2147483647です"; }
     if (code == "limit must not be less than 1") { return "表示件数は1以上で指定してください"; }
     return "予期しないエラーが発生しました";
   }

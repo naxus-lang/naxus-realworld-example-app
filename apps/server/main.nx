@@ -5,16 +5,14 @@ import { CommentsController } from "./comments/comments-controller.nx";
 import { FavoriteArticleController } from "./favorite-article/favorite-article-controller.nx";
 import { RegistrationController } from "./auth/registration-controller.nx";
 import { AuthController } from "./auth/auth-controller.nx";
-import { Application } from "@naxus/app/application";
-import { HttpServer } from "@naxus/http/http-server";
+import { ApiApplication } from "@naxus/app";
+import { HttpServer } from "@naxus/http";
 import { EditArticleController } from "./edit-article/edit-article-controller.nx";
 import { CreateArticleController } from "./create-article/create-article-controller.nx";
 import { TagsController } from "./tags/tags-controller.nx";
 import { ArticlesController } from "./articles/articles-controller.nx";
 
-@Application({ imports: [AuthController, RegistrationController, TagsController, ArticlesController,
-  CreateArticleController, EditArticleController, FavoriteArticleController, CommentsController,
-  ProfilesController, SettingsController, SitemapController] })
+@ApiApplication()
 class App {
   constructor(private server: HttpServer) {}
 

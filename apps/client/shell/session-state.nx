@@ -1,32 +1,30 @@
+import { SessionModel } from "./session-model.nx";
 import { State } from "@naxus/store/state";
 import { Action } from "@naxus/store/action";
 import { Selector } from "@naxus/store/selector";
 import { Account } from "./account.nx";
 
-@State()
+@State(SessionModel)
 class SessionState {
-  private phase: string = "waiting";
-  private username: string = "";
-  private foreground: boolean = false;
-  private revision: int = 0;
-
   @Action(Account)
-  update(action: Account): void {
-    this.phase = action.status;
-    this.foreground = action.resumed;
-    this.username = action.name;
-    this.revision = this.revision + 1;
+  update(ctx: StateContext<SessionModel>, action: Account): void {
+    ctx.setState(patch({
+      phase: action.status,
+      foreground: action.resumed,
+      username: action.name,
+      revision: ctx.getState().revision + 1
+    }));
   }
 
   @Selector()
-  status(): string { return this.phase; }
+  status(model: SessionModel): string { return model.phase; }
 
   @Selector()
-  name(): string { return this.username; }
+  name(model: SessionModel): string { return model.username; }
 
   @Selector()
-  resumed(): boolean { return this.foreground; }
+  resumed(model: SessionModel): boolean { return model.foreground; }
 
   @Selector()
-  generation(): int { return this.revision; }
+  generation(model: SessionModel): int { return model.revision; }
 }

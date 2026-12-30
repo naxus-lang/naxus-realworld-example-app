@@ -1,5 +1,5 @@
-import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
+import { HttpRequest } from "@naxus/http";
+import { HttpResponse } from "@naxus/http";
 import { ArticleWrite } from "./article-write.nx";
 import { ArticleStore } from "./articles/article-store.nx";
 import { ValidationDto } from "contracts/validation-dto";

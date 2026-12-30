@@ -1,11 +1,11 @@
 import { Member } from "./member.nx";
 import { SessionStore } from "./session-store.nx";
-import { Head } from "@naxus/http/head";
-import { Controller } from "@naxus/http/controller";
-import { Get } from "@naxus/http/get";
-import { Post } from "@naxus/http/post";
-import { HttpRequest } from "@naxus/http/http-request";
-import { HttpResponse } from "@naxus/http/http-response";
+import { Head } from "@naxus/http";
+import { Controller } from "@naxus/http";
+import { Get } from "@naxus/http";
+import { Post } from "@naxus/http";
+import { HttpRequest } from "@naxus/http";
+import { HttpResponse } from "@naxus/http";
 import { AnonymousSessionDto } from "contracts/anonymous-session-dto";
 import { SessionDto } from "contracts/session-dto";
 import { SessionUserDto } from "contracts/session-user-dto";
