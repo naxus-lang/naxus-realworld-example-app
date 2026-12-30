@@ -75,7 +75,7 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
 
 ## Workspace と依存境界
 
-[naxus.workspace.toml](naxus.workspace.toml) で4メンバーを登録します。apps/client は JS、apps/server は Native です。両方が packages/error-code と packages/contracts を依存先に宣言します。共有側の公開対象は [ErrorCode](packages/error-code/src/error-code.nx) と、[共有契約](packages/contracts/src/)の TagsDto、記事関連9型、認証関連9型、エラー関連3型です。共有パッケージ同士の依存はありません。画面状態は client、PostgreSQL の行型は server 内に置きます。
+[naxus.workspace.toml](naxus.workspace.toml) で4メンバーを登録します。apps/client は画面用の JS も生成する Native の Web アプリ、apps/server は独立した Native の API アプリです。両方が packages/error-code と packages/contracts を依存先に宣言します。共有側の公開対象は [ErrorCode](packages/error-code/src/error-code.nx) と、[共有契約](packages/contracts/src/)の TagsDto、記事関連9型、認証関連9型、エラー関連3型です。共有パッケージ同士の依存はありません。画面状態は client、PostgreSQL の行型は server 内に置きます。
 
     naxus --package client check
     naxus --package client build
@@ -83,18 +83,25 @@ Python の仮想環境を有効にしてから、[認証の依存](tools/require
     naxus --package server check
     naxus --package server build
     naxus --package server build --release
+    naxus --package contracts check
+    naxus --package contracts build
+    naxus --package error-code check
+    naxus --package error-code build
 
-[Workspace 試験](tools/check_workspace.py) は実際の入口を検査し、4構成をビルドします。M27.2 の [検証用入口](tools/fixtures/workspace.nx) は一時コピーで実行し、`VALIDATION_ERROR`、リスト長 `2`、2番目の値 `日本語` を照合します。続いて片側に17件の出力を追加し、他方の全成果物の SHA-256 と実行結果が変わらないことを両方向で確認します。共有エラーコードの変更と復元は両側の全4構成に反映されることを確認します。
+[contracts](packages/contracts/src/main.nx) と [error-code](packages/error-code/src/main.nx) は `@Module` で公開する共有モジュールです。それぞれの子モジュールが既存の公開パスを宣言します。`build` で公開定義を生成します。共有モジュールには単独の起動処理がなく、`run` は拒否されます。動作は両アプリから検証します。
+
+[Workspace 試験](tools/check_workspace.py) は4メンバーの入口をそれぞれ検査し、Debug と Release をビルドします。M27.2 の [検証用入口](tools/fixtures/workspace.nx) は一時コピーで実行し、`VALIDATION_ERROR`、リスト長 `2`、2番目の値 `日本語` を照合します。続いて片側に17件の出力を追加し、他方の全成果物の SHA-256 と実行結果が変わらないことを両方向で確認します。共有エラーコードの変更と復元は両側の全4構成に反映されることを確認します。
 
 | 不正な変更 | 使用した開発 SDK の check | [アプリ側の検査](tools/boundaries.py) |
 |---|---|---|
 | 未宣言のパッケージ参照、相対パスでの越境 | NX2612 | 拒否 |
-| 公開パスに対する別の型名 | unresolved | 拒否 |
+| 公開パスに対する別の型名 | unknown export | 拒否 |
 | 共有側からアプリへの循環依存 | workspace cycle | 拒否 |
 | 循環を作らない逆依存、アプリ間の通常・開発依存宣言 | 通過 | 拒否 |
-| 共有側に追加した内部クラスの直接 import | 通過 | 拒否 |
+| 別アプリの import（通常のソースと開発用の単体試験） | cannot import application | 拒否 |
+| 共有側に追加した内部クラスの直接 import | unknown export | 拒否 |
 
-アプリ側ではメンバーと依存宣言を照合し、全 .nx のパッケージ間 import を公開パスと型名の組で検査します。現時点の単一名の import 構文に限定しています。公式 SDK は [許可一覧](tools/boundaries.py) にある client 用の11型と server 用の17型に分け、共有側には許可しません。Workspace 試験では共有パスの越境や型名の誤りなど112件と、公式パスの誤用56件を検査します。複数の型を公開するパスでも、型ごとに許可しない組み合わせを確かめます。
+アプリ側ではメンバーと依存宣言を照合し、全 .nx のパッケージ間 import を公開パスと型名の組で検査します。生成した公開定義のパスと名前も全23件を照合します。アプリ固有の検査は単一名の import 構文に限定しています。公式 SDK は [許可一覧](tools/boundaries.py) にある client 用の11型と server 用の17型に分け、共有側は公開宣言のファイルだけが `@naxus/app` の `Module` を参照できます。Workspace 試験では共有パスの越境や型名の誤りなど112件と、公式パスの誤用56件を検査します。複数の型を公開するパスでも、型ごとに許可しない組み合わせを確かめます。
 
 ### 共有 DTO の所有権
 

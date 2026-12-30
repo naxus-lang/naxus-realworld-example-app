@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { TagsDto } from "./tags-dto.nx";
+
+@Module({ path: "tags-dto", exports: [TagsDto] })
+class TagsDtoModule {}

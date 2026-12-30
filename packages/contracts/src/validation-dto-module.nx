@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { ValidationDto } from "./validation-dto.nx";
+
+@Module({ path: "validation-dto", exports: [ValidationDto] })
+class ValidationDtoModule {}

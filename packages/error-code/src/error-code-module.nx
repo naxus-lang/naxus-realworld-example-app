@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { ErrorCode } from "./error-code.nx";
+
+@Module({ path: "error-code", exports: [ErrorCode] })
+class ErrorCodeModule {}

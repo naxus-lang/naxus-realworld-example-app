@@ -96,8 +96,16 @@ def check(root: Path):
         if {"type", "entry", "target"}.intersection(manifest):
             raise ValueError(f"{member}: unexpected package settings")
         entries = [p for p in (base / "main.nx", base / "src/main.nx") if p.exists()]
-        if entries != ([base / "main.nx"] if member in APPS else []):
-            raise ValueError(f"{member}: wrong application entry")
+        expected = base / ("main.nx" if member in APPS else "src/main.nx")
+        if entries != [expected]:
+            raise ValueError(f"{member}: wrong package entry")
+        declarations = set()
+        if member not in APPS:
+            declarations = {expected, *(base / "src" / (key.split("/")[1] + "-module.nx")
+                                        for key in PUBLIC if key.startswith(member + "/"))}
+            for declaration in declarations:
+                if not declaration.is_file() or ("Module", "@naxus/app") not in imports(declaration):
+                    raise ValueError(f"{member}: missing module declaration in {declaration}")
         dependencies = {}
         if member in APPS:
             dependencies = {"contracts": "workspace:contracts", "error-code": "workspace:error-code"}
@@ -106,6 +114,8 @@ def check(root: Path):
         for path in base.rglob("*.nx"):
             for name, source in imports(path):
                 if source.startswith(("./", "../")) and (path.parent / source).resolve().is_relative_to(base):
+                    continue
+                if (name, source) == ("Module", "@naxus/app") and path in declarations:
                     continue
                 if (name, source) in sdk_exports(member):
                     continue

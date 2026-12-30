@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { RegisterDto } from "./register-dto.nx";
+
+@Module({ path: "register-dto", exports: [RegisterDto] })
+class RegisterDtoModule {}

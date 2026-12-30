@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { LogoutDto } from "./logout-dto.nx";
+
+@Module({ path: "logout-dto", exports: [LogoutDto] })
+class LogoutDtoModule {}

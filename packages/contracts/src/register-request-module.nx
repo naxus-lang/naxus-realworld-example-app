@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { RegisterRequest } from "./register-request.nx";
+
+@Module({ path: "register-request", exports: [RegisterRequest] })
+class RegisterRequestModule {}

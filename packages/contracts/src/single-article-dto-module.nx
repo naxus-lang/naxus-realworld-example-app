@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { SingleArticleDto } from "./single-article-dto.nx";
+
+@Module({ path: "single-article-dto", exports: [SingleArticleDto] })
+class SingleArticleDtoModule {}

@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { MultipleArticlesDto } from "./multiple-articles-dto.nx";
+
+@Module({ path: "multiple-articles-dto", exports: [MultipleArticlesDto] })
+class MultipleArticlesDtoModule {}

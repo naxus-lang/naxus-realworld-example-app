@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { UpdateArticleRequest } from "./update-article-request.nx";
+
+@Module({ path: "update-article-request", exports: [UpdateArticleRequest] })
+class UpdateArticleRequestModule {}

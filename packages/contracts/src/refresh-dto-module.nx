@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { RefreshDto } from "./refresh-dto.nx";
+
+@Module({ path: "refresh-dto", exports: [RefreshDto] })
+class RefreshDtoModule {}

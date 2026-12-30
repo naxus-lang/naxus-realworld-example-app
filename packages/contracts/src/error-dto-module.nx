@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { ErrorDto } from "./error-dto.nx";
+
+@Module({ path: "error-dto", exports: [ErrorDto] })
+class ErrorDtoModule {}

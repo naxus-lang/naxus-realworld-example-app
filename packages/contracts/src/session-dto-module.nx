@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { SessionDto } from "./session-dto.nx";
+
+@Module({ path: "session-dto", exports: [SessionDto] })
+class SessionDtoModule {}

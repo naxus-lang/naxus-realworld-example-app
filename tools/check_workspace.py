@@ -217,7 +217,7 @@ def negative(root, app, other):
         entry.write_text(imported.replace(public, f"../../packages/{package}/src/{file}.nx"))
         reject(root, app, "non-public import", "NX2612")
         entry.write_text(imported.replace(boundaries.PUBLIC[public], "Internal"))
-        reject(root, app, "non-public import", "unresolved")
+        reject(root, app, "non-public import", "unknown export")
     entry.write_text(source)
 
     for package in ("contracts", "error-code"):
@@ -238,13 +238,82 @@ def negative(root, app, other):
         hidden.write_text('class Internal { validationError(): string { return "hidden"; } }\n')
         entry.write_text(source.replace("error-code/error-code", package + "/internal")
                          .replace("ErrorCode", "Internal"))
-        reject(root, app, "non-public import")
+        reject(root, app, "non-public import", "unknown export")
         entry.write_text(source)
         hidden.unlink()
 
 
+def dependency_imports(root, app, other):
+    """Check the SDK itself using a disposable application and unit test."""
+    copy_workspace(root)
+    base = root / boundaries.MEMBERS[app]
+    manifest = base / "naxus.toml"
+    main = base / "main.nx"
+    unit = base / "src/imports.test.nx"
+    unit.parent.mkdir(exist_ok=True)
+    sample = """import { Test, Expect } from '@naxus/test';
+class ImportsTest {
+  @Test("public dependencies") probe() { Expect.equal(1, 1); }
+}
+"""
+    cli_main = "class App { run() { return 0.0; } }"
+    normal = manifest.read_text().split("[dependencies]")[0]
+    package = root / boundaries.MEMBERS["contracts"]
+    hidden = package / "src/hidden.nx"
+    hidden.write_text("class Hidden {}")
+    for development in (False, True):
+        table = "dev-dependencies" if development else "dependencies"
+        command = "test" if development else "check"
+        consumer = unit if development else main
+        main.write_text(cli_main)
+        for dependency, name, source, reason in [
+            ("contracts", "TagsDto", "contracts/tags-dto", None),
+            ("contracts", "Hidden", "contracts/hidden", "unknown export"),
+            ("contracts", "Hidden", "contracts/tags-dto", "unknown export"),
+            (other, "App", other, "cannot import application"),
+        ]:
+            manifest.write_text(normal + f'[{table}]\n{dependency}="workspace:{dependency}"\n')
+            consumer.write_text(f'import {{ {name} }} from "{source}";\n' +
+                                (sample if development else cli_main))
+            result = cli(root, app, command)
+            if reason:
+                assert result.returncode == 1 and reason in result.stdout, result
+            else:
+                success(result)
+                if development:
+                    assert "1 passed" in result.stdout, result
+        # A development edge can close a cycle through a normal dependency.
+        reverse = root / boundaries.MEMBERS[other] / "naxus.toml"
+        before = reverse.read_text()
+        reverse.write_text(before + f'{app}="workspace:{app}"\n')
+        cycle = cli(root, app, command)
+        assert cycle.returncode == 1 and "cycle" in cycle.stdout, cycle
+        reverse.write_text(before)
+        print(app, table, "shared exports, application boundary and cycle OK")
+
+
+def modules(root):
+    for member in ("contracts", "error-code"):
+        success(cli(root, member, "check"))
+        for profile in PROFILES:
+            build(root, member, profile)
+            out = root / ".naxus/out" / member / profile
+            definition = (out / (member + ".nxi")).read_text()
+            actual = [line[4:] for line in definition.splitlines() if line.startswith("// /")]
+            expected = [path.split("/", 1)[1] + "/" + name for path, name in boundaries.PUBLIC.items()
+                        if path.startswith(member + "/")]
+            assert sorted(actual) == sorted(expected), (actual, expected)
+            if member == "contracts":
+                assert "params?: JsonParams;" in definition and "bio?: string;" in definition
+            assert not (out / member).exists() and not list(out.glob("*.mjs")), out
+        attempt = cli(root, member, "run")
+        assert attempt.returncode == 1 and "module has no application entry" in attempt.stdout, attempt
+        print(member, "public declarations checked, debug + release, no executable")
+
+
 def main():
     boundaries.check(ROOT)
+    modules(ROOT)
     for app in boundaries.APPS:
         success(cli(ROOT, app, "check"))
         for profile in PROFILES:
@@ -253,7 +322,7 @@ def main():
     with TemporaryDirectory() as temp:
         shared_edit(Path(temp).resolve())
     for app, other in (("client", "server"), ("server", "client")):
-        for probe in (isolation, negative):
+        for probe in (isolation, negative, dependency_imports):
             with TemporaryDirectory() as temp:
                 probe(Path(temp).resolve(), app, other)
 

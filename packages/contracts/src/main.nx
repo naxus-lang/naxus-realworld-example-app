@@ -1,0 +1,49 @@
+import { Module } from "@naxus/app";
+import { PendingRegistrationDtoModule } from "./pending-registration-dto-module.nx";
+import { RegisterRequestModule } from "./register-request-module.nx";
+import { RegisterDtoModule } from "./register-dto-module.nx";
+import { RefreshDtoModule } from "./refresh-dto-module.nx";
+import { CurrentUserDtoModule } from "./current-user-dto-module.nx";
+import { LogoutDtoModule } from "./logout-dto-module.nx";
+import { SessionDtoModule } from "./session-dto-module.nx";
+import { AnonymousSessionDtoModule } from "./anonymous-session-dto-module.nx";
+import { SessionUserDtoModule } from "./session-user-dto-module.nx";
+import { UpdateArticleDtoModule } from "./update-article-dto-module.nx";
+import { UpdateArticleRequestModule } from "./update-article-request-module.nx";
+import { CreateArticleDtoModule } from "./create-article-dto-module.nx";
+import { CreateArticleRequestModule } from "./create-article-request-module.nx";
+import { VersionedArticleDtoModule } from "./versioned-article-dto-module.nx";
+import { SingleArticleDtoModule } from "./single-article-dto-module.nx";
+import { AuthorDtoModule } from "./author-dto-module.nx";
+import { ArticleDtoModule } from "./article-dto-module.nx";
+import { MultipleArticlesDtoModule } from "./multiple-articles-dto-module.nx";
+import { ValidationIssueDtoModule } from "./validation-issue-dto-module.nx";
+import { ValidationDtoModule } from "./validation-dto-module.nx";
+import { ErrorDtoModule } from "./error-dto-module.nx";
+import { TagsDtoModule } from "./tags-dto-module.nx";
+
+@Module({ exports: [
+  PendingRegistrationDtoModule,
+  RegisterRequestModule,
+  RegisterDtoModule,
+  RefreshDtoModule,
+  CurrentUserDtoModule,
+  LogoutDtoModule,
+  SessionDtoModule,
+  AnonymousSessionDtoModule,
+  SessionUserDtoModule,
+  UpdateArticleDtoModule,
+  UpdateArticleRequestModule,
+  CreateArticleDtoModule,
+  CreateArticleRequestModule,
+  VersionedArticleDtoModule,
+  SingleArticleDtoModule,
+  AuthorDtoModule,
+  ArticleDtoModule,
+  MultipleArticlesDtoModule,
+  ValidationIssueDtoModule,
+  ValidationDtoModule,
+  ErrorDtoModule,
+  TagsDtoModule
+] })
+class ContractsModule {}

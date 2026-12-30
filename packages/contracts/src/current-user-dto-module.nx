@@ -1,0 +1,5 @@
+import { Module } from "@naxus/app";
+import { CurrentUserDto } from "./current-user-dto.nx";
+
+@Module({ path: "current-user-dto", exports: [CurrentUserDto] })
+class CurrentUserDtoModule {}
