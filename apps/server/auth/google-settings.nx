@@ -1,0 +1,45 @@
+import { Environment } from "@naxus/process/environment";
+import { PublicJson } from "@naxus/http-client";
+import { GoogleEndpoints } from "./google-endpoints.nx";
+
+class GoogleSettings {
+  constructor(private env: Environment, private provider: GoogleEndpoints) {}
+
+  client(): string { return this.env.value("REALWORLD_GOOGLE_CLIENT_ID"); }
+  legacy(): boolean { return this.env.nonempty("REALWORLD_BRIDGE"); }
+  secret(): string { return this.env.value("REALWORLD_GOOGLE_CLIENT_SECRET"); }
+  callback(): string { return this.env.value("REALWORLD_ORIGIN") + "/api/auth/callback"; }
+  issuer(value: string): boolean { return this.provider.issuer(value); }
+  port(): int { return this.provider.port(); }
+  tokenHost(): string { return this.provider.tokenHost(); }
+  authorizationHost(): string { return this.provider.authorizationHost(); }
+  authorizationPath(): string { return this.provider.authorizationPath(); }
+  keysHost(): string { return this.provider.keysHost(); }
+  keysPath(): string { return this.provider.keysPath(); }
+
+  valid(): boolean {
+    if (this.legacy()) { return false; }
+    if (this.client() == "") { return false; }
+    if (this.secret() == "") { return false; }
+    let origin = this.env.value("REALWORLD_ORIGIN");
+    if (origin.startsWith("https://") == false) { return false; }
+    if (origin.length() > 267) { return false; }
+    let host = origin.substring(8, origin.length());
+    let port = 443;
+    for (let i = 0; i < host.length(); i = i + 1) {
+      if (host.codePointAt(i) == 58) {
+        port = 0;
+        for (let j = i + 1; j < host.length(); j = j + 1) {
+          let digit = host.codePointAt(j) - 48;
+          if (digit < 0) { return false; }
+          if (digit > 9) { return false; }
+          port = port * 10 + digit;
+          if (port > 65535) { return false; }
+        }
+        host = host.substring(0, i);
+      }
+    }
+    let check = new PublicJson {};
+    return check.valid(host, port);
+  }
+}

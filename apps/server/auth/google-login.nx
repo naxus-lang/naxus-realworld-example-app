@@ -1,0 +1,83 @@
+import { SignInHttps, FormField } from "@naxus/http-client";
+import { AuthCrypto } from "@naxus/crypto";
+import { GoogleSettings } from "./google-settings.nx";
+import { LoginFlows } from "./login-flows.nx";
+import { IdentityTokens } from "./identity-tokens.nx";
+
+class GoogleLogin {
+  constructor(private config: GoogleSettings, private flows: LoginFlows, private tokens: IdentityTokens) {}
+
+  issuer(value: string): boolean { return this.config.issuer(value); }
+  legacy(): boolean { return this.config.legacy(); }
+
+  // The provider's parameter names are plain ASCII. Decode values exactly
+  // once with Http.queryValues after checking the entire set of names.
+  validQuery(raw: string): boolean {
+    let seen = new List<string> {};
+    let start = 0;
+    for (let i = 0; i <= raw.length(); i = i + 1) {
+      let boundary = i == raw.length();
+      if (boundary == false) { boundary = raw.codePointAt(i) == 38; }
+      if (boundary) {
+        if (seen.length() >= 24) { return false; }
+        let end = i;
+        for (let k = start; k < end; k = k + 1) {
+          if (raw.codePointAt(k) == 61) { end = k; }
+          else {
+            if ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.".contains(raw.charAt(k)) == false) { return false; }
+          }
+        }
+        if (end == start) { return false; }
+        if (end == i) { return false; }
+        let name = raw.substring(start, end);
+        for (let j = 0; j < seen.length(); j = j + 1) {
+          if (name == seen[j]) { return false; }
+        }
+        seen.add(name);
+        start = i + 1;
+      }
+    }
+    return true;
+  }
+
+  start(): string {
+    if (this.config.valid() == false) { return ""; }
+    let auth = new AuthCrypto {};
+    let browser = auth.randomUrl(32);
+    let verifier = auth.randomUrl(48);
+    let nonce = auth.randomUrl(32);
+    let state = this.flows.put(auth.randomUrl(32), browser, verifier, nonce);
+    if (state == "") { return ""; }
+    let query = new List<FormField> {};
+    query.add(new FormField { name: "response_type", value: "code" });
+    query.add(new FormField { name: "client_id", value: this.config.client() });
+    query.add(new FormField { name: "redirect_uri", value: this.config.callback() });
+    query.add(new FormField { name: "scope", value: "openid email profile" });
+    query.add(new FormField { name: "prompt", value: "select_account" });
+    query.add(new FormField { name: "state", value: state });
+    query.add(new FormField { name: "nonce", value: nonce });
+    query.add(new FormField { name: "code_challenge", value: auth.sha256Url(verifier) });
+    query.add(new FormField { name: "code_challenge_method", value: "S256" });
+    let endpoint = new SignInHttps { host: this.config.authorizationHost(), port: this.config.port(), path: this.config.authorizationPath() };
+    if (endpoint.redirect(query) == false) {
+      this.flows.take(state, browser);
+      return "";
+    }
+    return browser;
+  }
+
+  exchange(code: string, saved: string): string {
+    let form = new List<FormField> {};
+    form.add(new FormField { name: "grant_type", value: "authorization_code" });
+    form.add(new FormField { name: "client_id", value: this.config.client() });
+    form.add(new FormField { name: "client_secret", value: this.config.secret() });
+    form.add(new FormField { name: "redirect_uri", value: this.config.callback() });
+    form.add(new FormField { name: "code", value: code });
+    form.add(new FormField { name: "code_verifier", value: saved.substring(0, 64) });
+    let endpoint = new SignInHttps { host: this.config.tokenHost(), port: this.config.port(), path: "/token" };
+    let reply = endpoint.postForm(form);
+    if (reply.status != 200) { return ""; }
+    if (reply.error != "") { return ""; }
+    return this.tokens.verify(reply.body, saved.substring(64, 107));
+  }
+}

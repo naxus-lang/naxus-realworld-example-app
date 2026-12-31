@@ -1,0 +1,133 @@
+import { Base64Url, RsaJwk, Rs256 } from "@naxus/crypto";
+import { SignInHttps, JsonDocument } from "@naxus/http-client";
+import { nx_io_decode } from "@naxus/io/io-ffi";
+import { JsonFields } from "@naxus/io/json-fields";
+import { UnixClock } from "@naxus/process/unix-clock";
+import { GoogleSettings } from "./google-settings.nx";
+import { IdentityJson } from "./identity-json.nx";
+
+class IdentityTokens {
+  constructor(private config: GoogleSettings, private json: IdentityJson, private fields: JsonFields, private clock: UnixClock) {}
+
+  decode(part: string): string {
+    let codec = new Base64Url {};
+    let bytes = codec.decode(part);
+    if (bytes.valid == false) { return ""; }
+    let document = new JsonDocument { handle: nx_io_decode(bytes.data.slice(0, bytes.size), 0) };
+    let text = this.json.document(document.read());
+    if (this.json.objectOk(text) == false) { return ""; }
+    return text;
+  }
+
+  value(text: string, name: string): string {
+    return this.json.visible(this.fields.field(text, name), 4095);
+  }
+
+  keyFor(kid: string): string {
+    let endpoint = new SignInHttps { host: this.config.keysHost(), port: this.config.port(), path: this.config.keysPath() };
+    let reply = endpoint.getJson();
+    if (reply.status != 200) { return ""; }
+    if (reply.error != "") { return ""; }
+    let body = this.json.document(reply.body);
+    if (this.json.objectOk(body) == false) { return ""; }
+    let keys = this.fields.field(body, "keys");
+    if (keys.startsWith("[") == false) { return ""; }
+    let selected = "";
+    let pos = this.fields.space(keys, 1);
+    for (let i = 0; i < 64; i = i + 1) {
+      if (pos >= keys.length()) { return ""; }
+      if (keys.codePointAt(pos) == 93) { return selected; }
+      let last = this.fields.end(keys, pos);
+      if (last <= pos) { return ""; }
+      let key = keys.substring(pos, last);
+      if (this.json.objectOk(key) == false) { return ""; }
+      if (this.value(key, "kid") == kid) {
+        if (selected != "") { return ""; }
+        if (this.value(key, "kty") != "RSA") { return ""; }
+        if (this.fields.field(key, "alg") != "") {
+          if (this.value(key, "alg") != "RS256") { return ""; }
+        }
+        if (this.fields.field(key, "use") != "") {
+          if (this.value(key, "use") != "sig") { return ""; }
+        }
+        selected = key;
+      }
+      pos = this.fields.space(keys, last);
+      if (pos >= keys.length()) { return ""; }
+      if (keys.codePointAt(pos) == 93) { return selected; }
+      if (keys.codePointAt(pos) != 44) { return ""; }
+      pos = this.fields.space(keys, pos + 1);
+    }
+    return "";
+  }
+
+  // The result contains only a validated pair. Both fields exclude space.
+  identity(claims: string, nonce: string): string {
+    if (this.config.issuer(this.value(claims, "iss")) == false) { return ""; }
+    if (this.value(claims, "aud") != this.config.client()) { return ""; }
+    if (this.fields.field(claims, "azp") != "") {
+      if (this.value(claims, "azp") != this.config.client()) { return ""; }
+    }
+    let now = this.clock.seconds();
+    let issued = this.json.seconds(this.fields.field(claims, "iat"));
+    let expires = this.json.seconds(this.fields.field(claims, "exp"));
+    if (now < 0) { return ""; }
+    if (issued < 0) { return ""; }
+    if (issued > now) { return ""; }
+    if (expires <= now) { return ""; }
+    if (this.fields.field(claims, "nbf") != "") {
+      let after = this.json.seconds(this.fields.field(claims, "nbf"));
+      if (after < 0) { return ""; }
+      if (after > now) { return ""; }
+    }
+    if (this.value(claims, "nonce") != nonce) { return ""; }
+    if (this.fields.field(claims, "email_verified") != "true") { return ""; }
+    let sub = this.json.visible(this.fields.field(claims, "sub"), 255);
+    if (sub == "") { return ""; }
+    let email = this.json.visible(this.fields.field(claims, "email"), 320);
+    let at = -1;
+    for (let i = 0; i < email.length(); i = i + 1) {
+      if (email.codePointAt(i) == 64) {
+        if (at >= 0) { return ""; }
+        at = i;
+      }
+    }
+    if (at < 1) { return ""; }
+    if (at + 1 >= email.length()) { return ""; }
+    return sub + " " + email;
+  }
+
+  verify(response: string, nonce: string): string {
+    let body = this.json.document(response);
+    if (this.json.objectOk(body) == false) { return ""; }
+    let raw = this.fields.field(body, "id_token");
+    if (raw == "") { return "missing"; }
+    let token = this.json.visible(raw, 12288);
+    let first = -1;
+    let second = -1;
+    for (let i = 0; i < token.length(); i = i + 1) {
+      if (token.codePointAt(i) == 46) {
+        if (second >= 0) { return ""; }
+        if (first < 0) { first = i; } else { second = i; }
+      }
+    }
+    if (first < 1) { return ""; }
+    if (second <= first + 1) { return ""; }
+    if (second + 1 >= token.length()) { return ""; }
+    let header = this.decode(token.substring(0, first));
+    if (header == "") { return ""; }
+    if (this.value(header, "alg") != "RS256") { return ""; }
+    if (this.fields.field(header, "crit") != "") { return ""; }
+    if (this.fields.field(header, "b64") != "") { return ""; }
+    let kid = this.value(header, "kid");
+    if (kid == "") { return ""; }
+    let matched = this.keyFor(kid);
+    if (matched == "") { return ""; }
+    let key = new RsaJwk { kty: "RSA", n: this.value(matched, "n"), e: this.value(matched, "e") };
+    let signature = new Rs256 { text: token.substring(0, second) };
+    if (signature.verifyJwk(key, token.substring(second + 1, token.length())) == false) { return ""; }
+    let claims = this.decode(token.substring(first + 1, second));
+    if (claims == "") { return ""; }
+    return this.identity(claims, nonce);
+  }
+}

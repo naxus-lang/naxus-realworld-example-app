@@ -1,0 +1,15 @@
+// Only the server configuration selects endpoints. Never derive them
+// from browser parameters, token metadata or discovery URLs.
+class GoogleEndpoints {
+  port(): int { return 443; }
+  authorizationHost(): string { return "accounts.google.com"; }
+  authorizationPath(): string { return "/o/oauth2/v2/auth"; }
+  tokenHost(): string { return "oauth2.googleapis.com"; }
+  keysHost(): string { return "www.googleapis.com"; }
+  keysPath(): string { return "/oauth2/v3/certs"; }
+  issuer(value: string): boolean {
+    if (value == "https://accounts.google.com") { return true; }
+    if (value == "accounts.google.com") { return true; }
+    return false;
+  }
+}

@@ -1,0 +1,100 @@
+import { JsonFields } from "@naxus/io/json-fields";
+import { JsonSyntax } from "@naxus/json";
+import { nx_sys_streams_ascii } from "@naxus/io/io-ffi";
+
+// Keep claim types intact. Only the selected string values need decoding.
+// Escaped member names are rejected so they cannot alias a second claim.
+class IdentityJson {
+  constructor(private fields: JsonFields, private syntax: JsonSyntax) {}
+
+  // A JSON document may contain insignificant whitespace around its
+  // container. Keep all bytes in the signed compact token unchanged.
+  document(text: string): string {
+    let start = this.fields.space(text, 0);
+    if (start >= text.length()) { return ""; }
+    let end = this.fields.end(text, start);
+    if (end <= start) { return ""; }
+    if (this.fields.space(text, end) != text.length()) { return ""; }
+    return text.substring(start, end);
+  }
+
+  objectOk(text: string): boolean {
+    if (text.startsWith("{") == false) { return false; }
+    let seen = new List<string> {};
+    let pos = this.fields.space(text, 1);
+    for (; pos < text.length(); ) {
+      if (text.codePointAt(pos) == 125) { return pos + 1 == text.length(); }
+      if (seen.length() >= 128) { return false; }
+      let last = this.fields.quoted(text, pos);
+      if (last <= pos) { return false; }
+      let name = text.substring(pos + 1, last - 1);
+      if (name.contains("\\")) { return false; }
+      for (let i = 0; i < seen.length(); i = i + 1) {
+        if (name == seen[i]) { return false; }
+      }
+      seen.add(name);
+      let colon = this.fields.space(text, last);
+      if (colon >= text.length()) { return false; }
+      if (text.codePointAt(colon) != 58) { return false; }
+      let start = this.fields.space(text, colon + 1);
+      let end = this.fields.end(text, start);
+      if (end <= start) { return false; }
+      pos = this.fields.space(text, end);
+      if (pos >= text.length()) { return false; }
+      if (text.codePointAt(pos) == 125) { return pos + 1 == text.length(); }
+      if (text.codePointAt(pos) != 44) { return false; }
+      pos = this.fields.space(text, pos + 1);
+    }
+    return false;
+  }
+
+  visible(raw: string, limit: int): string {
+    if (raw.length() < 3) { return ""; }
+    if (raw.startsWith('"') == false) { return ""; }
+    let end = raw.length() - 1;
+    if (raw.codePointAt(end) != 34) { return ""; }
+    let value = "";
+    let start = 1;
+    let size = 0;
+    for (let i = 1; i < end; i = i + 1) {
+      let c = raw.codePointAt(i);
+      if (c == 92) {
+        value = value + raw.substring(start, i);
+        i = i + 1;
+        if (i >= end) { return ""; }
+        c = this.syntax.unescape(raw.codePointAt(i));
+        if (c == 0) {
+          if (i + 4 >= end) { return ""; }
+          for (let j = 0; j < 4; j = j + 1) {
+            i = i + 1;
+            let digit = this.syntax.hex(raw.codePointAt(i));
+            if (digit < 0) { return ""; }
+            c = c * 16 + digit;
+          }
+        }
+        if (c < 33) { return ""; }
+        if (c > 126) { return ""; }
+        value = value + nx_sys_streams_ascii(c);
+        start = i + 1;
+      }
+      if (c < 33) { return ""; }
+      if (c > 126) { return ""; }
+      size = size + 1;
+      if (size > limit) { return ""; }
+    }
+    return value + raw.substring(start, end);
+  }
+
+  seconds(token: string): i64 {
+    if (token.length() == 0) { return -1; }
+    if (token.length() > 18) { return -1; }
+    let result = i64(0);
+    for (let i = 0; i < token.length(); i = i + 1) {
+      let digit = token.codePointAt(i) - 48;
+      if (digit < 0) { return -1; }
+      if (digit > 9) { return -1; }
+      result = result * 10 + i64(digit);
+    }
+    return result;
+  }
+}

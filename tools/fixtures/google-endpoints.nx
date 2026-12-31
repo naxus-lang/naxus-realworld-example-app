@@ -1,0 +1,13 @@
+// Replaces only the provider endpoints in the disposable native test workspace.
+class GoogleEndpoints {
+  port(): int { return PORT; }
+  authorizationHost(): string { return "localhost"; }
+  authorizationPath(): string { return "/authorize"; }
+  tokenHost(): string { return "localhost"; }
+  keysHost(): string { return "localhost"; }
+  keysPath(): string { return "/jwks"; }
+  issuer(value: string): boolean {
+    if (value == "https://localhost:PORT") { return true; }
+    return false;
+  }
+}
