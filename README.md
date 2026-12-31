@@ -61,6 +61,12 @@ python3 -B tools/check_delivery.py
 
 隣に同じ版の `naxus` を置き、公開 GET に対応した開発 SDK と PostgreSQL を PATH に設定して `RW_TEST_PGPORT=54128 python3 -B tools/check_public_get.py` を実行します。空きポートを指定してください。試験では SDK の Native コントローラーからこのアプリの登録表を使い、別プロセスで起動した実際の API と照合します。ブラウザ用の同一オリジン転送と、画面ごとの動的な HTML 生成は別の検証です。
 
+### 型付きの初期 HTML を検査する
+
+動的な初期 HTML に対応した開発 SDK を PATH に置き、`python3 -B tools/check_initial_views.py` を実行します。試験専用のコピーで公開 7 経路に `RenderMode.Server` を指定し、`check --ssr-source` の生成物に[表示用の値](tools/fixtures/initial-values.nx)を渡します。両構成の本文、世代、エスケープを照合し、残り 6 経路が生成対象に含まれないことを確認します。
+
+隣に同じ版の `naxus` を置き、`--chrome "$CHROME"` を追加すると、JavaScript を無効にした Chrome で本文の表示も確認できます。記事は整形結果が空の間だけ原文を表示します。通常起動時のルート設定は変更しません。Web 配信への接続と、実際の公開 GET からの初期表示は [#69](https://github.com/naxus-lang/naxus-docs/issues/69) で引き続き検証します。
+
 ## 移植の基準
 
 [宣言一覧](docs/inventory.md) は移植元の比較基準（Angular・NestJS 版 2a8ad33）から生成します。未コミットの変更は含めません。試験ファイル177件は移植範囲を調べる手掛かりです。合格数は振る舞いごとに別途記録します。

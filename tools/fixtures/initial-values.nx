@@ -1,0 +1,65 @@
+import { ServerViews } from "./server-views.nx";
+import { ArticleRow } from "./articles/article-row.nx";
+import { CommentRow } from "./comments/comment-row.nx";
+import { IssueRow } from "./articles/issue-row.nx";
+import { TagRow } from "./tags/tag-row.nx";
+
+class App {
+  constructor(private views: ServerViews) {}
+
+  home(): string {
+    let tag = "example";
+    let topics = new List<TagRow> {};
+    topics.add(new TagRow { position: 1, label: tag });
+    let articles = new List<ArticleRow> {};
+    articles.add(new ArticleRow { slug: "first", title: "Title<&", summary: "Sample", author: "local_peer",
+      created: "2026", selected: false, favorites: 0, tags: "example" });
+    let count = 1;
+    let issues = new List<IssueRow> {};
+    return this.views.renderPage0("", 0, false, "", "", true,
+      "", "", "all", tag, "", "", "", "", 0, false, "", issues, count, "",
+      articles, true, 0, 20, count > 20, "", topics, 0,
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  article(): string {
+    let articles = new List<ArticleRow> {};
+    let comments = new List<CommentRow> {};
+    comments.add(new CommentRow { id: 3, text: "Response<&", author: "other", created: "2026" });
+    let issues = new List<IssueRow> {};
+    return this.views.renderPage1("", 0, false, "", "", "first",
+      false, "", "Current title", "local_peer", "2026", 0,
+      "Summary", "example", "", "Article<&", false, false, "", false,
+      "", "", "", "", "", "", "", 0, false, "", issues, 0, "", articles,
+      false, 0, 20, false, true, "", "", "", comments, "",
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  profile(): string {
+    let name = "local_peer";
+    let comments = new List<CommentRow> {};
+    let image = "";
+    let bio = "Profile<&";
+    let articles = new List<ArticleRow> {};
+    articles.add(new ArticleRow { slug: "first", title: "Title<&", summary: "Sample", author: "local_peer",
+      created: "2026", selected: false, favorites: 0, tags: "example" });
+    let count = 1;
+    let issues = new List<IssueRow> {};
+    return this.views.renderPage5("", 0, false, "", "", name,
+      false, "", name, name, "", 0, "", "", image, bio, false, false, "", false,
+      "", "posts", "", name, "", "", "", 0, false, "", issues, count, "", articles,
+      true, 0, 20, count > 20, true, "", "", "", comments, "",
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  run() {
+    console.log(this.home());
+    console.log(this.article());
+    console.log(this.profile());
+    console.log(this.views.renderPage9(false, "", true, "", 0, "", "", 0, "", 0));
+    console.log(this.views.renderPage10(false, "", true, "", 0, "", "", 0, "", 0));
+    console.log(this.views.renderPage11(false, "", true, "", 0, "", "", 0, "", 0));
+    console.log(this.views.renderPage12(false, "", true, "", 0, "", "", 0, "", 0));
+    return 0.0;
+  }
+}
