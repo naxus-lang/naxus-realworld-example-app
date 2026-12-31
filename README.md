@@ -6,6 +6,8 @@ M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-real
 
 ## M32 の画面登録とビルド
 
+通常の Web ビルドで公開画面の初期 HTML を配信する手順と、Debug・Release の検証方法は [Native の通常配信](docs/initial.md#native-pages) にあります。ブラウザの復元処理は #70 の対象です。
+
 [4メンバーの組み立て](https://github.com/naxus-lang/naxus-docs/issues/126)に対応する開発 SDK を PATH に設定し、リポジトリ直下から実行します。API と Web は個別にビルドできます。
 
     naxus --package server build
@@ -63,9 +65,9 @@ python3 -B tools/check_delivery.py
 
 ### 型付きの初期 HTML を検査する
 
-動的な初期 HTML に対応した開発 SDK を PATH に置き、`python3 -B tools/check_initial_views.py` を実行します。試験専用のコピーで公開 7 経路に `RenderMode.Server` を指定し、`check --ssr-source` の生成物に[表示用の値](tools/fixtures/initial-values.nx)を渡します。両構成の本文、世代、エスケープを照合し、残り 6 経路が生成対象に含まれないことを確認します。
+動的な初期 HTML に対応した開発 SDK を PATH に置き、`python3 -B tools/check_initial_views.py` を実行します。公開7経路の指定を検査します。両構成の本文、世代、エスケープを照合し、残り 6 経路が生成対象に含まれないことを確認します。
 
-隣に同じ版の `naxus` を置き、`--chrome "$CHROME"` を追加すると、JavaScript を無効にした Chrome で本文の表示も確認できます。記事は整形結果が空の間だけ原文を表示します。通常起動時のルート設定は変更しません。Web 配信への接続と、実際の公開 GET からの初期表示は [#69](https://github.com/naxus-lang/naxus-docs/issues/69) で引き続き検証します。
+隣に同じ版の `naxus` を置き、`--chrome "$CHROME"` を追加すると、JavaScript を無効にした Chrome で本文の表示も確認できます。記事は整形結果が空の間だけ原文を表示します。通常配信の実データと照合する試験は `tools/check_native_pages.py` です。
 
 ## 移植の基準
 

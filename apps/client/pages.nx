@@ -1,0 +1,29 @@
+import { ServerRenderer } from "@naxus/ssr/server-renderer";
+import { HttpResponse } from "@naxus/http";
+import { WebDocument } from "@naxus/web";
+import { Feed } from "./feed.nx";
+
+class Pages {
+  constructor(private html: ServerRenderer, private doc: WebDocument, private feed: Feed) {}
+
+  // These pairs are populated by successful public GETs within this request.
+  initial(pairs: List<string>): string {
+    let result = "";
+    for (let i = 0; i < pairs.length(); i = i + 2) {
+      result = result + '<template data-nx-read="' + this.html.escape(pairs[i], true) + '">' + this.html.escape(pairs[i + 1], false) + '</template>';
+    }
+    return result;
+  }
+
+  render(path: string, query: string) {
+    let replies = new List<string> {};
+    let prefix = this.doc.prefix(path);
+    let content = this.feed.screen(this.doc.path(path), query, this.doc.catalog(path), prefix, replies);
+    if (content == "") {
+      return new HttpResponse { status: 503.0, body: "Service unavailable", contentType: "text/plain" };
+    }
+    let html = this.doc.document('<app-root id="app"></app-root>', '<app-root id="app" data-nx-initial="">' + content + this.initial(replies) + '</app-root>');
+    if (html == "") { return new HttpResponse { status: 500.0, body: "Missing mount", contentType: "text/plain" }; }
+    return new HttpResponse { status: 200.0, body: this.doc.language(html, "ja", prefix), contentType: "text/html; charset=utf-8" };
+  }
+}
