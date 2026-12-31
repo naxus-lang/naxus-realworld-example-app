@@ -14,6 +14,9 @@ def delivery(root, profile, api, keys, attributes):
         # and discard every Set-Cookie field on the rejected response.
         status, fields, _ = call(web, "GET", LOGIN)
         assert status == 502 and not attributes(fields) and "Location" not in dict(fields)
+    config = {"NAXUS_WEB_AUTH_PATH": LOGIN,
+              "NAXUS_WEB_AUTH_ENDPOINT": f"https://localhost:{keys.provider.port}/authorize"}
+    with running(executable, web, config, "--api-port", str(api)):
         client = Client(web)
         check = "/api/auth/check-session"
         refresh = "/api/auth/refresh"
@@ -23,11 +26,7 @@ def delivery(root, profile, api, keys, attributes):
         assert attributes(client.fields) == {CSRF: True, XSRF: True}
 
         def callback(who, target):
-            # Start on the API itself. The Web process handles the return
-            # path and all session operations, without any test shim.
-            client.port = api
             path = client.start(who)
-            client.port = web
             assert client.request(path, 302) == target
             return attributes(client.fields)
 
@@ -45,4 +44,4 @@ def delivery(root, profile, api, keys, attributes):
         assert attributes(client.fields) == {
             PENDING: False, ACCESS: False, REFRESH: False, CSRF: True, XSRF: True}
         assert client.request(check) == {"authenticated": False}
-    print("Native Web without API environment: external redirect refused, callback, 6 cookies, renewal and logout OK")
+    print("Native Web without API environment: default refusal, configured authorization, callback, 6 cookies, renewal and logout OK")

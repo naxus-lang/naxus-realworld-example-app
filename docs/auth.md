@@ -6,7 +6,7 @@
 
 [認可開始と交換](../apps/server/auth/google-login.nx)、[本人確認](../apps/server/auth/identity-tokens.nx)、[一時状態](../apps/server/auth/login-flows.nx)を Native API で実行できます。既存のアカウントは `/`、未登録は `/register` に分岐します。メールの一致だけでアカウントを結び付けません。セッションと登録保留の発行は [Native の認証コントローラー](../apps/server/auth/auth-controller.nx) が担当します。
 
-- Native の直接経路には開発 SDK と `realworld_auth` 接続を使います。API プロセスに `REALWORLD_ORIGIN`（HTTPS、ポート省略可、末尾スラッシュ・パスなし）、`REALWORLD_GOOGLE_CLIENT_ID`、`REALWORLD_GOOGLE_CLIENT_SECRET` を設定します。戻り先はその origin に `/api/auth/callback` を加えた固定 URL です。この3項目だけではセッションを発行できません。
+- Native の直接経路には開発 SDK と `realworld_auth` 接続を使います。API プロセスに `REALWORLD_ORIGIN`（HTTPS、ポート省略可、末尾スラッシュ・パスなし）、`REALWORLD_GOOGLE_CLIENT_ID`、`REALWORLD_GOOGLE_CLIENT_SECRET` を設定します。戻り先はその origin に `/api/auth/callback` を加えた固定 URL です。セッション発行には移行済みの DB と[ロール設定](migrations.md)が必要です。
 - `GET /api/auth/login/google` は固定の [Google エンドポイント](../apps/server/auth/google-endpoints.nx) へ 302 を返します。認可コードと state を含む URL、Cookie、フォーム、ID トークンをログに残さず、外側で HTTPS、`Cache-Control: no-store`、`Referrer-Policy: no-referrer` を維持します。
 - プロセス内のワーカーで最大2,048件を共有します。開始ブラウザに結び付けた state を5分以内に1回だけ消費し、排他を解放してから交換します。取消や交換失敗も再利用できません。満杯の間は新しい開始に 503 を返します。再起動や別個体への到着時は再ログインします。複数個体では開始からコールバックまで同一個体に振り分けるとやり直しを減らせます。
 - 鍵は確認ごとに HTTPS で取得し、該当する `kid` が一つだけの場合に RS256 を検証します。Google の2つの issuer 表記を同じ provider に対応付け、署名と claim の検査後に provider と `sub` を照合します。
@@ -16,7 +16,7 @@
 
 - Native API は認証用の取引が確定した後に [Cookie](../apps/server/auth/session-cookies.nx) を発行します。アプリ独自の JWT 署名鍵は不要です。Google の ID トークンの署名検証と OAuth クライアントの設定は引き続き必要です。
 - アクセス用 ID は32バイトの乱数を16進表記します。[登録待ち用 ID](../apps/server/auth/login-flows.nx) は4桁の検索位置と32バイトの乱数からなります。どちらも利用者情報を含みません。照合には乱数と HttpOnly のブラウザ識別値を結び付けた SHA-256 を使います。[試験用の発行者](../tools/session_fixture.py)の秘密鍵は API に渡しません。
-- Web には DB 接続情報や Google のクライアントシークレットを渡しません。[同一オリジン試験](../tools/session_delivery.py)では、API で開始した認可のコールバック、更新、ログアウトを Web 経由で行います。Web の転送先検査は相対パスに限るため、外部 HTTPS への認可開始の転送は未接続です。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーをログに残さないでください。
+- Web には DB 接続情報や Google のクライアントシークレットを渡しません。[同一オリジン試験](../tools/session_delivery.py)では、認可開始、コールバック、更新、ログアウトを Web 経由で行います。Web の起動時に `NAXUS_WEB_AUTH_PATH=/api/auth/login/google` と `NAXUS_WEB_AUTH_ENDPOINT=https://accounts.google.com/o/oauth2/v2/auth` を設定します。このパスへの GET に対する302で、指定先にクエリを付けた Location だけを外部転送として許可します。未設定時は502を返し、Cookie も転送しません。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーをログに残さないでください。
 - [認証専用接続](../apps/server/auth/session-query.nx)は realworld_auth を PgAsync.runInPool の1で開きます。記事用の realworld_writer・realworld_reader は0です。[専用 DB のロールと権限](../tools/article_db.py)で記事用の接続にはトークン列の読み取りを許可しません。試験時の移行は起動前に行います。HTTP の要求でスキーマを変更しません。
 
 ## 本人と登録

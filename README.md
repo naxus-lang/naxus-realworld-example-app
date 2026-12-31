@@ -37,7 +37,7 @@ M27 で [Angular・NestJS 版](https://github.com/motora-dev/angular-nestjs-real
 .naxus/out/server/release/server --port 19273
 ```
 
-別の端末で Web を起動します。Debug の場合は両方の `release` を `debug` に替えます。
+別の端末で Web を起動します。Google 認証を使う場合は、起動前に[認証設定](docs/auth.md)に従い、Web 側で NAXUS_WEB_AUTH_PATH と NAXUS_WEB_AUTH_ENDPOINT を設定します。Debug の場合は両方の `release` を `debug` に替えます。
 
 ```sh
 .naxus/out/client/release/.naxus-web/native --port 8081 --api-port 19273
