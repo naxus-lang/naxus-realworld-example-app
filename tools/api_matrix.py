@@ -1,4 +1,4 @@
-"""Exercise the inventory through signed sessions. Do not log request data or cookies."""
+"""Exercise the inventory through server sessions. Do not log request data or cookies."""
 from collections import Counter
 from hashlib import sha256
 import json
@@ -6,7 +6,7 @@ import re
 
 from auth_support import Client, call
 from check_identity import (ACCESS, REFRESH, PENDING, CSRF, FLOW, XSRF, CHECK, ME, CALLBACK, RENEW,
-                            LOOKUP, REGISTER, LOGOUT, TOKENS, attributes, clone, expired)
+                            LOOKUP, REGISTER, LOGOUT, TOKENS, attributes, clone)
 from check_workspace import ROOT
 
 ART = "/api/articles"
@@ -97,7 +97,7 @@ def audit(sql):
 
 def seed(sql):
     sql('''SET TIME ZONE 'UTC'; TRUNCATE realworld."Article",realworld."Comment",realworld."Favorite",realworld."Follow",
-        realworld."IdempotencyRecord",realworld."RefreshToken" RESTART IDENTITY;
+        realworld."IdempotencyRecord",realworld."SessionAccess",realworld."RefreshToken" RESTART IDENTITY;
         INSERT INTO realworld."Article" (slug,title,description,body,tags,"userId")
         VALUES ('first','First','概要','本文',ARRAY['tag1','tag2','tag3'],2);
         INSERT INTO realworld."Comment" ("publicId","updatedAt","articleId","userId",body)
@@ -105,7 +105,7 @@ def seed(sql):
         UPDATE realworld."User" SET bio=CASE WHEN id=1 THEN '日本語' END,image=NULL;''')
 
 
-def principal(port, keys, sql, state):
+def principal(port, sql, state):
     if state == "guest":
         c = Client(port)
         c.request(CHECK)
@@ -113,7 +113,9 @@ def principal(port, keys, sql, state):
         return c
     c = Client(port).login("writer" if state == "other" else "peer")
     if state == "expired":
-        c.jar[ACCESS] = expired(keys, c.jar[ACCESS], ACCESS)
+        # Browsers stop sending the 15-minute cookie before the 14-day DB expiry.
+        # check_identity also checks a retained cookie past the database deadline.
+        del c.jar[ACCESS]
         sql(f'''UPDATE {TOKENS} SET "expiresAt"=(now() AT TIME ZONE 'UTC')-interval '1 second' ''')
     if state == "revoked":
         clone(c).request(LOGOUT, 200, {})
@@ -190,7 +192,7 @@ def matrix(port, keys, sql):
     results = {}
     for state in STATES:
         seed(sql)
-        c = principal(port, keys, sql, state)
+        c = principal(port, sql, state)
         valid = state in ("owner", "other")
         owner = state == "owner"
         report = {}

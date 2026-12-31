@@ -1,8 +1,0 @@
-// No operational key source is installed. The isolated tests inject a
-// separate provider in their disposable workspace, never in this project.
-class SessionKeys {
-  available(): boolean { return false; }
-  verification(): string { return ""; }
-  signing(): string { return ""; }
-  csrf(): string { return ""; }
-}

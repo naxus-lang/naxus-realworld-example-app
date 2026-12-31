@@ -1,14 +1,10 @@
-"""Disposable keys and independent JWT checks. Never part of a running API."""
+"""Disposable OIDC issuer and session helpers. Never part of a running API."""
 from base64 import urlsafe_b64encode
 import hashlib
 from pathlib import Path
-import secrets
 import socket
-import time
 
-from cryptography.hazmat.primitives import serialization as pem
 from cryptography.hazmat.primitives.asymmetric import rsa
-import jwt
 
 ACCESS = "access-token"
 REFRESH = "refresh-token"
@@ -36,8 +32,6 @@ class FixtureKeys:
     def __init__(self, provider, certs):
         self.provider = provider
         self.certs = certs
-        self.private_key = keypair()
-        self.csrf_key = secrets.token_bytes(32)
 
     def local_browser(self):
         # Fix the loopback origin before the API starts. Never learn an
@@ -51,7 +45,6 @@ class FixtureKeys:
         folder = root / "apps/server/auth"
         (folder / "google-endpoints.nx").write_text(
             (FIXTURES / "google-endpoints.nx").read_text().replace("PORT", str(self.provider.port)))
-        (folder / "session-keys.nx").write_bytes((FIXTURES / "session-keys.nx").read_bytes())
         if hasattr(self, "web_port"):
             # Only the historical HTTP browser fixture uses non-Secure
             # cookies. Token exchange and key retrieval still require HTTPS.
@@ -65,15 +58,4 @@ class FixtureKeys:
                     "secure(): boolean { return true; }", "secure(): boolean { return false; }"))
         return dict(env, REALWORLD_GOOGLE_CLIENT_ID=self.provider.client_id,
                     REALWORLD_GOOGLE_CLIENT_SECRET=self.provider.secret, REALWORLD_ORIGIN=self.provider.origin,
-                    SSL_CERT_FILE=str(self.certs / "root.pem"), SSL_CERT_DIR=str(self.certs),
-                    RW_TEST_SIGN=self.private_key.private_bytes(
-                        pem.Encoding.PEM, pem.PrivateFormat.PKCS8, pem.NoEncryption()).decode(),
-                    RW_TEST_VERIFY=self.private_key.public_key().public_bytes(
-                        pem.Encoding.PEM, pem.PublicFormat.SubjectPublicKeyInfo).decode(),
-                    RW_TEST_CSRF=urlsafe_b64encode(self.csrf_key).rstrip(b"=").decode())
-
-    def sign(self, purpose, browser, **claims):
-        now = int(time.time())
-        return jwt.encode(dict(claims, iss="realworld", aud=purpose, iat=now, exp=now + LIFETIME[purpose],
-                               jti=secrets.token_urlsafe(24), binding=digest(browser)),
-                          self.private_key, algorithm="RS256", headers={"typ": purpose + "+jwt"})
+                    SSL_CERT_FILE=str(self.certs / "root.pem"), SSL_CERT_DIR=str(self.certs))

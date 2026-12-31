@@ -76,6 +76,13 @@ def check_initial(items):
 def check_additions(before, after):
     assert not before - after
     extra = after - before
+    handles = {r for r in extra if r[1] == 'SessionAccess'}
+    assert Counter(r[0] for r in handles) == dict(table=1, column=3, primary=1, index=2, foreign=1)
+    assert {(r[2], r[4], r[5]) for r in handles if r[0] == 'column'} == {
+        ('digest', 'text', True), ('sessionId', 'integer', True),
+        ('expiresAt', 'timestamp(3) without time zone', True)}
+    assert all(r[-2:] == ('c', 'c') and '"RefreshToken"' in r[3] for r in handles if r[0] == 'foreign')
+    extra -= handles
     assert {r for r in extra if r[1] != RECORD} == {
         ('column', 'Article', 'version', 10, 'integer', True, '1', None)}
     assert Counter(r[0] for r in extra if r[1] == RECORD) == dict(table=1, column=12, primary=1, index=2)
@@ -88,7 +95,7 @@ def check_additions(before, after):
                       for i, name in enumerate(names)]
     assert {r[2].split(' USING ')[1] for r in extra if r[0] in ('index', 'primary')} == {
         'btree ("actorId", operation, "requestKey")', 'btree ("resultExpiresAt")', 'btree ("keyExpiresAt")'}
-    print('only Article.version int4 DEFAULT 1 NOT NULL, replay table, ordered triple key and two expiry indexes added')
+    print('SessionAccess with cascade, Article.version int4 DEFAULT 1 NOT NULL, replay table, ordered triple key and two expiry indexes added')
 
 
 def snapshot(c):
@@ -121,7 +128,7 @@ def verify_cascades(c):
 def pins():
     versions = MIGRATIONS / 'versions'
     expected = []
-    for name, parent, count in [('initial', '-', 84), ('replay', 'initial', 17)]:
+    for name, parent, count in [('initial', '-', 84), ('replay', 'initial', 17), ('sessions', 'replay', 8)]:
         source = (versions / (name + '.sql')).read_bytes()
         assert len(source.splitlines()) == count and source.endswith(b'\n') and b'\r' not in source
         expected.append(f'{name} {parent} {sha256(source).hexdigest()} transaction\n')
@@ -131,7 +138,7 @@ def pins():
 
 
 def settled(c, first, approved):
-    assert c.history() == f'initial|1|{first}|\nreplay|1|applied|'
+    assert c.history() == f'initial|1|{first}|\nreplay|1|applied|\nsessions|1|applied|'
     rows = c.sql('SELECT version,parent,sha256 FROM naxus_migration.history ORDER BY seq')
     assert rows == '\n'.join('|'.join(x.split()[:3]).replace('|-|', '||') for x in approved)
     journal = c.sql('SELECT * FROM naxus_migration.history ORDER BY seq')
@@ -143,7 +150,7 @@ def settled(c, first, approved):
     assert not (c.dir / 'drafts/unchanged.sql').exists()
     assert c.sql('SELECT * FROM naxus_migration.history ORDER BY seq') == journal
     assert state == snapshot(c)
-    print(first, 'two pinned hashes/parents, unchanged data, journal and sequences on redeploy, zero re-diff')
+    print(first, 'three pinned hashes/parents, unchanged data, journal and sequences on redeploy, zero re-diff')
 
 
 def orm(c, sdk, root, mode):
@@ -156,7 +163,7 @@ def orm(c, sdk, root, mode):
     assert 'primary|IdempotencyRecord|IdempotencyRecord_pkey|actorId,operation,requestKey|btree|asc' in output
     assert 'column|Article|version|integer|required|1' in output
     generated = {p.name: p.read_bytes() for p in (folder / 'generated').iterdir()}
-    assert len(generated) == 40
+    assert len(generated) == 45, len(generated)
     entry = folder / 'main.nx'
     program = (HERE / 'versioned.nx').read_text().replace('host=/private/naxus-test-socket ', '')
     entry.write_text(program)
@@ -175,7 +182,7 @@ def orm(c, sdk, root, mode):
         entry.write_text(program.replace(before, after))
         error = run(driver, 'compile', entry, sdk/'packages', 'bad.ll', cwd=folder, status=1)
         assert 'unresolved method' in error and not (folder/'bad.ll').exists(), error
-    print(mode, '40 generated files, native int default, triple conflict/return/read, three invalid partial keys rejected')
+    print(mode, '45 generated files, native int default, triple conflict/return/read, three invalid partial keys rejected')
     return generated
 
 
@@ -230,7 +237,7 @@ def interrupted_upgrade(c, dev, fixed, role, final):
     c.fail('resolve --applied replay', 'drift')
     c.run('resolve --rolled-back replay')
     c.run(command)
-    assert c.history().endswith('replay|1|rolled-back|ddl-P0001\nreplay|2|applied|')
+    assert c.history().endswith('replay|1|rolled-back|ddl-P0001\nreplay|2|applied|\nsessions|1|applied|')
     assert catalog(c) == final and snapshot(c) == original
     assert 'candidate' not in c.run('diff')
     print('last-index failure rolled back both additions, stopped until verified resolution, retry OK')
@@ -275,12 +282,20 @@ def verify(sdk, upstream, compiler, root):
         # The reviewed files and the applied version are never regenerated on deploy.
         pending = c.dir / 'versions/replay.sql'
         manifest = c.dir / 'approved'
+        sessions = c.dir / 'versions/sessions.sql'
+        sessions.rename(root/'sessions.sql')
+        schema = c.dir / 'schema.nx'
+        model = schema.read_text()
+        start = model.index('    // Each short-lived')
+        schema.write_text(model[:start] + model[model.index('  }', start):])
         manifest.write_text(approved[0])
         pending.rename(root/'pending.sql')
         c.run('dev --create-only replay', approved[1].strip())
         draft = c.dir / 'drafts/replay.sql'
         assert draft.read_bytes() == (root/'pending.sql').read_bytes()
         (root/'pending.sql').rename(pending)
+        schema.write_text(model)
+        (root/'sessions.sql').rename(sessions)
         manifest.write_text(''.join(approved).replace('replay initial ', 'replay other '))
         c.fail('deploy', 'history-parent')
         manifest.write_text(''.join(approved))
@@ -288,7 +303,14 @@ def verify(sdk, upstream, compiler, root):
         c.fail('deploy', 'history-checksum')
         pending.write_bytes((MIGRATIONS / 'versions/replay.sql').read_bytes())
         assert c.history() == 'initial|1|baseline|' and snapshot(c) == original and catalog(c) == initial
+        sessions.rename(root/'sessions.sql')
+        manifest.write_text(''.join(approved[:2]))
         c.run('deploy', contains=['applied replay'])
+        c.run('dev --create-only sessions', approved[2].strip())
+        assert (c.dir/'drafts/sessions.sql').read_bytes() == (root/'sessions.sql').read_bytes()
+        (root/'sessions.sql').rename(sessions)
+        manifest.write_text(''.join(approved))
+        c.run('deploy', contains=['applied sessions'])
         final = catalog(c)
         check_additions(initial, final)
         assert snapshot(c) == original
@@ -308,7 +330,7 @@ def verify(sdk, upstream, compiler, root):
         c.select(support['LIVE'])
         assert c.sql("SELECT to_regnamespace('realworld') IS NULL") == 't'
         c.fail('baseline initial', 'drift')
-        c.run('deploy', contains=['applied initial', 'applied replay'])
+        c.run('deploy', contains=['applied initial', 'applied replay', 'applied sessions'])
         assert catalog(c) == final
         c.sql(SEED)
         assert c.sql('SELECT count(*) FROM realworld."Article" WHERE version=1') == '3'

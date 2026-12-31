@@ -39,11 +39,6 @@ PUBLIC = {
 # Per-file SDK additions for session verification. Never export these to
 # client or shared modules, or grant session code access to the environment.
 SESSION_IMPORTS = {
-    "auth/session-tokens.nx": {
-        "@naxus/crypto": {"AuthCrypto", "Base64Url", "Rs256"},
-        "@naxus/io/json-fields": {"JsonFields"},
-        "@naxus/process/unix-clock": {"UnixClock"},
-    },
     "auth/session-proof.nx": {
         "@naxus/crypto": {"AuthCrypto", "Base64Url"},
     },
