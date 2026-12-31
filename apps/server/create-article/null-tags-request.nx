@@ -1,0 +1,5 @@
+import { NullTagsInput } from "./null-tags-input.nx";
+
+struct NullTagsRequest {
+  article: NullTagsInput;
+}

@@ -3,6 +3,7 @@ import { Controller } from "@naxus/http";
 import { Post } from "@naxus/http";
 import { HttpRequest } from "@naxus/http";
 import { HttpResponse } from "@naxus/http";
+import { NullTagsRequest } from "./null-tags-request.nx";
 import { CreateArticleRequest } from "contracts/create-article-request";
 import { ValidationDto } from "contracts/validation-dto";
 import { ValidationIssueDto } from "contracts/validation-issue-dto";
@@ -21,26 +22,52 @@ class CreateArticleController {
     let path = Json.peekDecodeError();
     if (path == "$json") { return this.write.failure(400.0, "", "Invalid JSON"); }
     if (path == "$duplicate") { return this.write.failure(400.0, "", "Duplicate field"); }
+    // decodeInput defaults an omitted list only. The article API also
+    // accepts explicit null. Recheck the full envelope before reading
+    // any fields, and keep the original body for replay comparisons.
+    if (path == "article.tagList") {
+      let nullable = Json.decodePatch<NullTagsRequest>(req.body);
+      let retry = Json.peekDecodeError();
+      if (retry == "$duplicate") { return this.write.failure(400.0, "", "Duplicate field"); }
+      if (retry == "") {
+        let fields = nullable.article;
+        if (Json.inputState(fields, "tagList") == "null") {
+          if (Json.inputState(fields, "title") != "value") { return this.invalid("article.title"); }
+          if (Json.inputState(fields, "description") != "value") { return this.invalid("article.description"); }
+          if (Json.inputState(fields, "body") != "value") { return this.invalid("article.body"); }
+          return this.save(req, fields.title, fields.description, fields.body);
+        }
+      }
+    }
+    if (path != "") { return this.invalid(path); }
+    let draft = input.article;
+    return this.save(req, draft.title, draft.description, draft.body);
+  }
+
+  invalid(path: string): HttpResponse {
     let error = new ValidationDto {
       errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
     };
-    if (path != "") {
-      let reason = "Expected an article object";
-      if (path == "article.title") { reason = this.codes.titleRequired(); }
-      if (path == "article.description") { reason = this.codes.descriptionRequired(); }
-      if (path == "article.body") { reason = this.codes.bodyRequired(); }
-      if (path == "article.tagList") { reason = "Expected a string array"; }
-      error.errors.add(new ValidationIssueDto { field: path, code: reason });
-      return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
-    }
-    let draft = input.article;
-    if (draft.title == "") {
+    let reason = "Expected an article object";
+    if (path == "article.title") { reason = this.codes.titleRequired(); }
+    if (path == "article.description") { reason = this.codes.descriptionRequired(); }
+    if (path == "article.body") { reason = this.codes.bodyRequired(); }
+    if (path == "article.tagList") { reason = "Expected a string array"; }
+    error.errors.add(new ValidationIssueDto { field: path, code: reason });
+    return new HttpResponse { status: 422.0, body: Json.encode(error), contentType: "application/json" };
+  }
+
+  save(req: HttpRequest, title: string, description: string, body: string): HttpResponse {
+    let error = new ValidationDto {
+      errorCode: this.codes.validationError(), message: "Validation Failed", errors: new List<ValidationIssueDto> {}
+    };
+    if (title == "") {
       error.errors.add(new ValidationIssueDto { field: "article.title", code: this.codes.titleRequired() });
     }
-    if (draft.description == "") {
+    if (description == "") {
       error.errors.add(new ValidationIssueDto { field: "article.description", code: this.codes.descriptionRequired() });
     }
-    if (draft.body == "") {
+    if (body == "") {
       error.errors.add(new ValidationIssueDto { field: "article.body", code: this.codes.bodyRequired() });
     }
     if (0 < error.errors.length()) {

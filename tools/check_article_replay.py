@@ -157,8 +157,25 @@ def exercise(api, db, prune, env):
 
     no_tags = {k:v for k,v in TEXT.items() if k != "tagList"}
     assert ask(201, "POST", "absent", data=no_tags)["article"]["tagList"] == []
-    ask(409, "POST", "absent", data=dict(no_tags, tagList=None))
-    assert ask(201, "POST", "null", data=dict(no_tags, tagList=None))["article"]["tagList"] == []
+    ask(409, "POST", "absent", data=dict(no_tags, tagList=None), error="IDEMPOTENCY_CONFLICT")
+    for bad in ("", "null", 0, {}, [None]):
+        ask(422, "POST", "invalid-tags", data=dict(no_tags, tagList=bad))
+    for field in ("title", "description", "body"):
+        missing = dict(no_tags, tagList=None)
+        del missing[field]
+        ask(422, "POST", "invalid-tags", data=missing)
+        for value in ("", None):
+            ask(422, "POST", "invalid-tags", data=dict(no_tags, tagList=None, **{field: value}))
+    raw = wire({"article": dict(no_tags, tagList=None)})
+    escaped = raw.replace(b'"tagList"', br'"tag\u004cist"')
+    assert escaped != raw
+    ask(400, "POST", "invalid-tags", raw=escaped.replace(
+        br'"tag\u004cist"', br'"tagList":null,"tag\u004cist"'))
+    assert sql('SELECT count(*)'+ticket("invalid-tags")) == "0"
+    created = ask(201, "POST", "null", data=dict(no_tags, tagList=None))
+    assert created["article"]["tagList"] == []
+    assert ask(201, "POST", "null", raw=escaped) == created
+    ask(409, "POST", "null", data=no_tags, error="IDEMPOTENCY_CONFLICT")
     sql(f"""UPDATE {TICKET} SET "resultExpiresAt"=clock_timestamp() AT TIME ZONE 'UTC' WHERE "requestKey" IN ('b','null')""")
     ask(409, "POST", "b", error="RESULT_EXPIRED")
     assert sql('SELECT "responseBody" IS NULL'+ticket("b")) == 't'
