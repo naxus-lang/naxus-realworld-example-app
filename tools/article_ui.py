@@ -45,8 +45,8 @@ def browser(root, profile, api, db, args, keys):
     dev = run_path(str(path/"test-dev.py"))
     until = dev["until"]
     build(root,"client",profile)
-    with gateway(root,profile,api.port,Faults) as web:
-        keys.oauth.provider.origin = web.origin
+    with gateway(root,profile,api.port,Faults,web_port=keys.web_port, consent=keys.consent) as web:
+        assert keys.provider.origin == web.origin
         web.writes, web.results, web.fault = [], [], None
         web.arrived, web.release = Event(),Event()
         with dev["tab"](args.chrome,root/"chrome",web.origin+"/ja/login",commands=True) as (ev,call):

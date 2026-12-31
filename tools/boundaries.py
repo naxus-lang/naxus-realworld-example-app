@@ -36,6 +36,19 @@ PUBLIC = {
     "error-code/error-code": "ErrorCode",
 }
 
+# Per-file SDK additions for session verification. Never export these to
+# client or shared modules, or grant session code access to the environment.
+SESSION_IMPORTS = {
+    "auth/session-tokens.nx": {
+        "@naxus/crypto": {"AuthCrypto", "Base64Url", "Rs256"},
+        "@naxus/io/json-fields": {"JsonFields"},
+        "@naxus/process/unix-clock": {"UnixClock"},
+    },
+    "auth/session-proof.nx": {
+        "@naxus/crypto": {"AuthCrypto", "Base64Url"},
+    },
+}
+
 SDK = {
     "client": {
         "@naxus/store/state": "State",
@@ -166,6 +179,10 @@ def check(root: Path):
                     continue
                 if (name, source) == ("Module", "@naxus/app") and path in declarations:
                     continue
+                if member == "server":
+                    session = SESSION_IMPORTS.get(path.relative_to(base).as_posix(), {})
+                    if name in session.get(source, ()):
+                        continue
                 if (member == "client" and path == base / "initial/public-reads.nx"
                         and source == "@naxus/public-get" and name in ("PublicApi", "PublicPath")):
                     continue

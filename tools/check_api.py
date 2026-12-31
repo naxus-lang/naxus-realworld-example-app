@@ -21,7 +21,7 @@ def run(profile, count):
         copy_workspace(root, fixture=False)
         workers(root, COMPILER, count)
         build(root, "client", profile)
-        with authenticated(root, profile, env, keys) as (port, _):
+        with authenticated(root, profile, env, keys) as port:
             matrix(port, keys, db.sql)
             validate(port, db.sql)
             visibility(port, db.sql)

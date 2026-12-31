@@ -1,27 +1,116 @@
-import { Bridge } from "./bridge.nx";
+import { AccessClaims } from "./access-claims.nx";
+import { RegistrationClaims } from "./registration-claims.nx";
+import { SessionProof } from "./session-proof.nx";
 import { CookieOptions } from "@naxus/http";
 import { HttpRequest } from "@naxus/http";
+import { SessionMaterial } from "./session-material.nx";
+import { SessionTokens } from "./session-tokens.nx";
+import { SessionKeys } from "./session-keys.nx";
+import { LoginFlows } from "./login-flows.nx";
+import { GoogleSettings } from "./google-settings.nx";
 
-// The adapter replaces all client cookies. Trust the internal envelope only
-// after checking its per-process capability, even on the loopback listener.
 class SessionCookies {
-  constructor(private bridge: Bridge) {}
+  constructor(private keys: SessionKeys, private tokens: SessionTokens, private flows: LoginFlows,
+    private config: GoogleSettings, private proof: SessionProof) {}
 
-  trusted(): boolean { return this.bridge.accepts(Http.cookie("bridge")); }
+  ready(): boolean { return this.keys.available(); }
 
-  articleActor(): string {
-    if (this.trusted()) { return Http.cookie("access"); }
+  unique(req: HttpRequest): boolean {
+    let line = req.headers.get("cookie");
+    if (line == null) { return true; }
+    return this.proof.unique(line);
+  }
+
+  split(identity: string): int { return this.proof.split(identity); }
+
+  browser(): string {
+    let value = Http.cookie("csrf-session-id");
+    if (this.proof.hex(value, 64)) { return value; }
     return "";
   }
 
+  accessReference(): string {
+    let token = Http.cookie("access-token");
+    if (token == "") { return ""; }
+    return this.tokens.verify(token, "access-token", this.browser(), this.keys.verification());
+  }
+
+  refreshDigest(): string {
+    if (this.ready() == false) { return ""; }
+    let value = Http.cookie("refresh-token");
+    if (value == "") { return ""; }
+    let browser = this.browser();
+    if (browser == "") { return "invalid"; }
+    if (this.proof.hex(value, 128) == false) { return "invalid"; }
+    return this.proof.digest(value + "." + browser);
+  }
+
+  pendingIdentity(): string {
+    let token = Http.cookie("pending-registration");
+    if (token == "") { return ""; }
+    let identity = this.tokens.verify(token, "pending-registration", this.browser(), this.keys.verification());
+    if (identity == "") { return ""; }
+    if (this.flows.pending(token, false) != 1) { return ""; }
+    return identity;
+  }
+
+  retire(): boolean {
+    let token = Http.cookie("pending-registration");
+    if (token == "") { return true; }
+    if (this.tokens.verify(token, "pending-registration", this.browser(), this.keys.verification()) == "") { return true; }
+    return this.flows.pending(token, true) >= 0;
+  }
+
+  accessToken(sid: string, id: string, browser: string, privatePem: string): string {
+    let number = this.tokens.number(sid);
+    if (number < 1) { return ""; }
+    if (this.tokens.subject(id) == false) { return ""; }
+    let now = this.tokens.now();
+    if (now < 0) { return ""; }
+    let claims = new AccessClaims { iss: "realworld", aud: "access-token", iat: now, exp: now + 900,
+      jti: this.tokens.nonce(), binding: this.proof.digest(browser), sub: id, sid: number };
+    return this.tokens.sign(claims.aud, Json.encode(claims), privatePem);
+  }
+
+  registration(sub: string, email: string, browser: string, privatePem: string): string {
+    let now = this.tokens.now();
+    if (now < 0) { return ""; }
+    let claims = new RegistrationClaims { iss: "realworld", aud: "pending-registration", iat: now, exp: now + 3600,
+      jti: this.tokens.nonce(), binding: this.proof.digest(browser), sub: sub, email: email };
+    return this.tokens.sign(claims.aud, Json.encode(claims), privatePem);
+  }
+
+  prepare(): SessionMaterial {
+    let browser = this.proof.randomHex(32);
+    let refresh = this.proof.randomHex(64);
+    let digest = "";
+    if (browser != "") {
+      if (refresh != "") {
+        if (this.keys.available()) { digest = this.proof.digest(refresh + "." + browser); }
+      }
+    }
+    return new SessionMaterial { browser: browser, refresh: refresh, digest: digest };
+  }
+
   verified(req: HttpRequest): boolean {
-    if (this.trusted() == false) { return false; }
-    return Http.cookie("csrf") == "verified";
+    if (this.ready() == false) { return false; }
+    let origin = req.headers.get("origin");
+    if (origin != null) {
+      if (origin == "") { return false; }
+      if (origin != this.config.origin()) { return false; }
+    }
+    let browser = this.browser();
+    if (browser == "") { return false; }
+    let header = req.headers.get("x-xsrf-token");
+    if (header == null) { return false; }
+    let key = this.keys.csrf();
+    if (this.proof.valid(key, browser, header) == false) { return false; }
+    return this.proof.valid(key, browser, Http.cookie("XSRF-TOKEN"));
   }
 
   options(path: string, seconds: int): CookieOptions {
     return new CookieOptions {
-      path: path, domain: "", maxAge: seconds, httpOnly: true, secure: true
+      path: path, domain: "", maxAge: seconds, httpOnly: true, secure: this.config.secure()
     };
   }
 
@@ -29,29 +118,70 @@ class SessionCookies {
   refresh(): CookieOptions { return this.options("/api/auth", 1209600); }
   pending(): CookieOptions { return this.options("/", 3600); }
 
-  issueAccess(sid: string, id: string): int {
-    Http.setCookie("access-token", sid + "." + id, this.access());
-    return 0;
+  csrf(browser: string): boolean {
+    if (browser == "") { return false; }
+    let key = this.keys.csrf();
+    let tag = this.proof.tag(key, browser);
+    if (tag == "") { return false; }
+    if (browser != this.browser()) {
+      Http.setCookie("csrf-session-id", browser, this.options("/", 31536000));
+    }
+    if (this.proof.valid(key, browser, Http.cookie("XSRF-TOKEN")) == false) {
+      let options = new CookieOptions {
+        path: "/", domain: "", maxAge: 0, httpOnly: false, secure: this.config.secure()
+      };
+      Http.setCookie("XSRF-TOKEN", tag, options);
+    }
+    return true;
   }
 
-  issue(sid: string, id: string): int {
+  ensureBrowser(): boolean {
+    let browser = this.browser();
+    if (browser == "") { browser = this.proof.randomHex(32); }
+    return this.csrf(browser);
+  }
+
+  issueAccess(sid: string, id: string): boolean {
+    let browser = this.browser();
+    if (browser == "") { return false; }
+    let value = this.accessToken(sid, id, browser, this.keys.signing());
+    if (value == "") { return false; }
+    if (this.csrf(browser) == false) { return false; }
+    Http.setCookie("access-token", value, this.access());
+    return true;
+  }
+
+  // Call only after SessionQuery reports committed. Finish signing and
+  // updating process-local state before publishing any session cookies.
+  issue(sid: string, id: string, fresh: SessionMaterial): boolean {
+    let value = this.accessToken(sid, id, fresh.browser, this.keys.signing());
+    if (value == "") { return false; }
+    if (this.retire() == false) { return false; }
+    if (this.csrf(fresh.browser) == false) { return false; }
     Http.clearCookie("pending-registration", this.pending());
-    this.issueAccess(sid, id);
-    Http.setCookie("refresh-token", "issue", this.refresh());
-    return 0;
+    Http.setCookie("access-token", value, this.access());
+    Http.setCookie("refresh-token", fresh.refresh, this.refresh());
+    return true;
   }
 
-  beginRegistration(): int {
+  beginRegistration(sub: string, email: string, browser: string): boolean {
+    let value = this.registration(sub, email, browser, this.keys.signing());
+    if (value == "") { return false; }
+    if (this.retire() == false) { return false; }
+    if (this.flows.remember(value) == false) { return false; }
+    if (this.csrf(browser) == false) { return false; }
     Http.clearCookie("access-token", this.access());
     Http.clearCookie("refresh-token", this.refresh());
-    Http.setCookie("pending-registration", "issue", this.pending());
-    return 0;
+    Http.setCookie("pending-registration", value, this.pending());
+    return true;
   }
 
-  clear(): int {
+  clear(): boolean {
+    if (this.retire() == false) { return false; }
+    if (this.csrf(this.proof.randomHex(32)) == false) { return false; }
     Http.clearCookie("access-token", this.access());
     Http.clearCookie("refresh-token", this.refresh());
     Http.clearCookie("pending-registration", this.pending());
-    return 0;
+    return true;
   }
 }

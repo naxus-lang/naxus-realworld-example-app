@@ -21,9 +21,11 @@ class RegistrationController {
 
   @Get("/pending-registration")
   pending(req: HttpRequest) {
-    if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
-    let email = req.headers.get("x-provider-email");
-    if (email == null) { return Http.empty(); }
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
+    let identity = this.cookies.pendingIdentity();
+    let at = this.cookies.split(identity);
+    if (at < 1) { return Http.empty(); }
+    let email = identity.substring(at + 1, identity.length());
     let result = new PendingRegistrationDto { email: email };
     return Http.json(result);
   }
@@ -35,6 +37,7 @@ class RegistrationController {
 
   @Post("/register")
   register(req: HttpRequest) {
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
     if (102400 < Http.byteLength(req.body)) { return this.failure(413.0, "", "Payload too large"); }
     let raw = req.body;
     if (raw == "") { raw = "{}"; }
@@ -74,13 +77,14 @@ class RegistrationController {
     if (Http.cookie("pending-registration") == "") {
       return this.failure(400.0, "", "No pending registration found. Please start the login process again.");
     }
-    let email = req.headers.get("x-provider-email");
-    let sub = req.headers.get("x-provider-sub");
-    if (email == null) { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
-    if (sub == null) { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
-    let digest = Http.cookie("new-digest");
-    if (digest == "") { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
-    let record = this.store.register(digest, sub, email, name);
+    let identity = this.cookies.pendingIdentity();
+    let at = this.cookies.split(identity);
+    if (at < 1) { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
+    let sub = identity.substring(0, at);
+    let email = identity.substring(at + 1, identity.length());
+    let fresh = this.cookies.prepare();
+    if (fresh.digest == "") { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
+    let record = this.store.register(fresh.digest, sub, email, name);
     if (record == "name") {
       return this.failure(409.0, this.codes.usernameAlreadyExists(), this.codes.usernameAlreadyExists());
     }
@@ -90,7 +94,9 @@ class RegistrationController {
     if (record == "account") { return this.failure(409.0, "", "Account already registered"); }
     let user = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
-    this.cookies.issue(user.sid, user.id);
+    if (this.cookies.issue(user.sid, user.id, fresh) == false) {
+      return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed");
+    }
     let result = new RegisterDto { id: user.id, username: user.username, email: user.email };
     return new HttpResponse { status: 201.0, body: Json.encode(result), contentType: "application/json" };
   }

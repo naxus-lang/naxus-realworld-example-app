@@ -6,9 +6,10 @@ class GoogleSettings {
   constructor(private env: Environment, private provider: GoogleEndpoints) {}
 
   client(): string { return this.env.value("REALWORLD_GOOGLE_CLIENT_ID"); }
-  legacy(): boolean { return this.env.nonempty("REALWORLD_BRIDGE"); }
+  origin(): string { return this.env.value("REALWORLD_ORIGIN"); }
+  secure(): boolean { return true; }
   secret(): string { return this.env.value("REALWORLD_GOOGLE_CLIENT_SECRET"); }
-  callback(): string { return this.env.value("REALWORLD_ORIGIN") + "/api/auth/callback"; }
+  callback(): string { return this.origin() + "/api/auth/callback"; }
   issuer(value: string): boolean { return this.provider.issuer(value); }
   port(): int { return this.provider.port(); }
   tokenHost(): string { return this.provider.tokenHost(); }
@@ -18,10 +19,9 @@ class GoogleSettings {
   keysPath(): string { return this.provider.keysPath(); }
 
   valid(): boolean {
-    if (this.legacy()) { return false; }
     if (this.client() == "") { return false; }
     if (this.secret() == "") { return false; }
-    let origin = this.env.value("REALWORLD_ORIGIN");
+    let origin = this.origin();
     if (origin.startsWith("https://") == false) { return false; }
     if (origin.length() > 267) { return false; }
     let host = origin.substring(8, origin.length());

@@ -3,7 +3,7 @@ import { nx_web_acquire, nx_web_now } from "@naxus/http/request-io";
 import { nx_web_array_init, nx_web_array_number, nx_web_array_read, nx_web_array_write } from "@naxus/http/request-io";
 import { nx_io_decode } from "@naxus/io/io-ffi";
 import { TextReader } from "@naxus/io/text-reader";
-import { timingsafe_bcmp } from "./bridge-ffi.nx";
+import { timingsafe_bcmp } from "./secure-compare.nx";
 
 // One exclusive gate per API instance. Its lifetime is the listener's,
 // independent of workers and of the request allocator. Never perform I/O
@@ -36,7 +36,7 @@ class LoginFlows {
     if (row.byteLength() != 150) { return ""; }
     let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
     if (permit == null) { return ""; }
-    if (int(nx_web_array_init(permit, 323584)) == 0) { return ""; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return ""; }
     let now = nx_web_now();
     for (let i = 0; i < 2048; i = i + 1) {
       let offset = i64(i * 158);
@@ -58,7 +58,7 @@ class LoginFlows {
     let proof = auth.sha256Url(state.substring(4, 47) + browser);
     let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
     if (permit == null) { return ""; }
-    if (int(nx_web_array_init(permit, 323584)) == 0) { return ""; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return ""; }
     let offset = i64(index * 158);
     let deadline = nx_web_array_number(permit, offset);
     if (deadline <= 0) { return ""; }
@@ -76,5 +76,57 @@ class LoginFlows {
     let reader = new TextReader { handle: nx_io_decode(row.slice(43, 150), 0) };
     reader.check("login");
     return reader.readAll();
+  }
+
+  // Gate 4 owns one fixed array. The second table has its own capacity.
+  // Each registration stores a deadline and the SHA-256 of the exact JWT.
+  storageSize(): i64 { return i64(2048 * (158 + 8 + 32)); }
+
+  pendingLimit(): int { return 2048; }
+
+  remember(token: string): boolean {
+    let auth = new AuthCrypto {};
+    let digest = auth.digest(token);
+    let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
+    if (permit == null) { return false; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return false; }
+    let now = nx_web_now();
+    for (let i = 0; i < this.pendingLimit(); i = i + 1) {
+      let offset = i64(2048 * 158 + i * 40);
+      let deadline = nx_web_array_number(permit, offset);
+      if (deadline < 0) { return false; }
+      if (deadline <= now) {
+        return int(nx_web_array_write(permit, offset, now + 3600000, digest.slice(0, 32), CSize(32))) == 1;
+      }
+    }
+    return false;
+  }
+
+  // Only retire a verified, browser-bound registration. Failed DB attempts
+  // leave it available for a passive recheck. Never hold a permit across SQL.
+  pending(token: string, retire: boolean): int {
+    let auth = new AuthCrypto {};
+    let digest = auth.digest(token);
+    let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
+    if (permit == null) { return -1; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return -1; }
+    let now = nx_web_now();
+    let row = new Array<u8, 32> {};
+    let empty = new Array<u8, 32> {};
+    for (let i = 0; i < this.pendingLimit(); i = i + 1) {
+      let offset = i64(2048 * 158 + i * 40);
+      if (nx_web_array_number(permit, offset) > now) {
+        unsafe {
+          if (int(nx_web_array_read(permit, offset + 8, addressOf(&mut row), CSize(32))) == 0) { return -1; }
+          if (int(timingsafe_bcmp(addressOf(&mut row), digest.slice(0, 32), CSize(32))) == 0) {
+            if (retire) {
+              if (int(nx_web_array_write(permit, offset, 0, empty.slice(0, 32), CSize(32))) == 0) { return -1; }
+            }
+            return 1;
+          }
+        }
+      }
+    }
+    return 0;
   }
 }

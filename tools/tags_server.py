@@ -93,6 +93,13 @@ class Gateway(BaseHTTPRequestHandler):
         self.send_response(status)
         for name, value in headers:
             if name.lower() in ("content-type", "set-cookie", "location"):
+                if (name.lower() == "location" and self.server.consent and
+                        self.path == "/api/auth/login/google" and self.command == "GET"):
+                    # Route only this fixture's consent UI to the HTTP test listener.
+                    # The API talks to the separate TLS listener for tokens and JWKS.
+                    src, dst = self.server.consent
+                    if value.startswith(src):
+                        value = dst + value[len(src):]
                 if (name.lower() == "location" and self.server.pages and
                         self.path.partition("?")[0] == "/api/auth/callback" and
                         self.headers.get("Sec-Fetch-Mode") == "navigate"):
@@ -220,8 +227,8 @@ class Gateway(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def gateway(root, profile, port, handler=Gateway):
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+def gateway(root, profile, port, handler=Gateway, *, web_port=0, consent=None):
+    with ThreadingHTTPServer(("127.0.0.1", web_port), handler) as server:
         server.index = (root / "apps/client/index.html").read_bytes()
         server.script = (root / ".naxus/out/client" / profile / "main.mjs").read_bytes()
         # The historical wire fixture supplies its own entry without this marker.
@@ -233,6 +240,7 @@ def gateway(root, profile, port, handler=Gateway):
             server.script = server.pages.script
             server.landing = (root / "apps/client/initial/return.html").read_bytes()
             server.counts, server.count_lock = {}, threading.Lock()
+        server.consent = consent
         server.api = port
         server.origin = f"http://127.0.0.1:{server.server_port}"
         thread = threading.Thread(target=server.serve_forever)
@@ -252,8 +260,8 @@ if __name__ == "__main__":
         build(work, "client", "debug")
         from article_db import database, prune_tool
         from auth_support import authenticated, issuer
-        with database() as (project, env), issuer() as keys, authenticated(work, "debug", env, keys) as (api, _), gateway(work, "debug", api) as web:
-            keys.oauth.provider.origin = web.origin
+        with database() as (project, env), issuer(browser=True) as keys, authenticated(work, "debug", env, keys) as api, gateway(work, "debug", api, web_port=keys.web_port, consent=keys.consent) as web:
+            assert keys.provider.origin == web.origin
             prune = prune_tool(project.sdk, work, "debug")
             print(web.origin, flush=True)
             try:

@@ -375,13 +375,13 @@ def exercises(web, db, ev, call, until, capture):
 def run(profile, args, exercise=exercises, title="shell", on_event=None, *, handler=Observe):
     sys.path.insert(0, str(COMPILER / "scripts/bootstrap"))
     dev = run_path(str(COMPILER / "scripts/bootstrap/test-dev.py"))
-    with TemporaryDirectory() as tmp, database() as (db, env), issuer() as keys:
+    with TemporaryDirectory() as tmp, database() as (db, env), issuer(browser=True) as keys:
         root = Path(tmp)
         copy_workspace(root, fixture=False)
         workers(root, COMPILER, 4)
         build(root, "client", profile)
-        with authenticated(root, profile, env, keys) as (port, _), gateway(root, profile, port, handler) as web:
-            keys.oauth.provider.origin = web.origin
+        with authenticated(root, profile, env, keys) as port, gateway(root, profile, port, handler, web_port=keys.web_port, consent=keys.consent) as web:
+            assert keys.provider.origin == web.origin
             web.pause, web.faults, web.traffic, web.timeouts = {}, {}, [], 0
             web.initial, web.damage = [], None
             capture = args.screenshots if profile == "release" else None
