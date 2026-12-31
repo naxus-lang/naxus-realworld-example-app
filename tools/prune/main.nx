@@ -21,6 +21,9 @@ class App {
     let sessions = new PgSync { info: "service=realworld_auth application_name=rw_prune_sessions" };
     let expired = new PgData { steps: new List<PgStatement> {}, columns: new List<PgColumn> {},
       cells: new List<PgCell> {}, elements: new List<PgCell> {}, state: "", constraintName: "", outcome: "" };
+    expired.command('DELETE FROM realworld."SessionAccess" WHERE digest IN ' +
+      '(SELECT digest FROM realworld."SessionAccess" WHERE "expiresAt"<=statement_timestamp() AT TIME ZONE $$UTC$$ ' +
+      'ORDER BY "expiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED)');
     expired.command('DELETE FROM realworld."RefreshToken" WHERE id IN ' +
       '(SELECT id FROM realworld."RefreshToken" WHERE "expiresAt"<=statement_timestamp() ' +
       'ORDER BY "expiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED)');

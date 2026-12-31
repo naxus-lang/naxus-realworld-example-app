@@ -16,7 +16,7 @@ class LoginFlows {
       digits.charAt(slot / 10 % 10) + digits.charAt(slot % 10);
   }
 
-  slot(state: string): int {
+  index(state: string): int {
     if (state.byteLength() != 47) { return -1; }
     if (state.length() != 47) { return -1; }
     let index = 0;
@@ -26,7 +26,6 @@ class LoginFlows {
       if (digit > 9) { return -1; }
       index = index * 10 + digit;
     }
-    if (index >= 2048) { return -1; }
     return index;
   }
 
@@ -51,7 +50,8 @@ class LoginFlows {
   }
 
   take(state: string, browser: string): string {
-    let index = this.slot(state);
+    let index = this.index(state);
+    if (index >= 2048) { return ""; }
     if (index < 0) { return ""; }
     if (browser.byteLength() != 43) { return ""; }
     let auth = new AuthCrypto {};
@@ -78,55 +78,79 @@ class LoginFlows {
     return reader.readAll();
   }
 
-  // Gate 4 owns one fixed array. The second table has its own capacity.
-  // Each registration stores a deadline and the SHA-256 of the exact JWT.
-  storageSize(): i64 { return i64(2048 * (158 + 8 + 32)); }
-
+  // Gate 4 owns one array. After the OAuth rows, registration storage has a cursor
+  // followed by rows of [deadline, byte count, 43-byte digest, ASCII data].
+  // Only pending identities live here. PostgreSQL holds authenticated sessions.
+  // No database operation or network call runs with this permit held.
   pendingLimit(): int { return 2048; }
+  pendingBase(): i64 { return i64(2048 * 158); }
+  storageSize(): i64 { return this.pendingBase() + i64(8 + this.pendingLimit() * 635); }
 
-  remember(token: string): boolean {
+  remember(browser: string, value: string): string {
+    if (browser == "") { return ""; }
+    if (value == "") { return ""; }
     let auth = new AuthCrypto {};
-    let digest = auth.digest(token);
+    let secret = auth.randomUrl(32);
+    if (secret.byteLength() != 43) { return ""; }
+    let row = auth.sha256Url(secret + browser) + value;
+    let size = row.byteLength();
+    let base = this.pendingBase();
+    let limit = this.pendingLimit();
+    let width = 635;
+    if (size > width - 16) { return ""; }
     let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
-    if (permit == null) { return false; }
-    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return false; }
+    if (permit == null) { return ""; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return ""; }
     let now = nx_web_now();
-    for (let i = 0; i < this.pendingLimit(); i = i + 1) {
-      let offset = i64(2048 * 158 + i * 40);
+    let until = now + 3600000;
+    let start = int(nx_web_array_number(permit, base));
+    if (start < 0) { return ""; }
+    for (let i = 0; i < limit; i = i + 1) {
+      let index = (start + i) % limit;
+      let offset = base + 8 + i64(index * width);
       let deadline = nx_web_array_number(permit, offset);
-      if (deadline < 0) { return false; }
+      if (deadline < 0) { return ""; }
       if (deadline <= now) {
-        return int(nx_web_array_write(permit, offset, now + 3600000, digest.slice(0, 32), CSize(32))) == 1;
+        if (int(nx_web_array_write(permit, offset + 8, i64(size), row, CSize(size))) == 0) { return ""; }
+        if (int(nx_web_array_write(permit, offset, until, row, CSize(0))) == 0) { return ""; }
+        if (int(nx_web_array_write(permit, base, i64((index + 1) % limit), row, CSize(0))) == 0) { return ""; }
+        return this.prefix(index) + secret;
       }
     }
-    return false;
+    return "";
   }
 
-  // Only retire a verified, browser-bound registration. Failed DB attempts
-  // leave it available for a passive recheck. Never hold a permit across SQL.
-  pending(token: string, retire: boolean): int {
+  resolve(token: string, browser: string, retire: boolean): string {
+    if (browser == "") { return ""; }
+    let index = this.index(token);
+    if (index < 0) { return ""; }
+    let base = this.pendingBase();
+    let limit = this.pendingLimit();
+    let width = 635;
+    if (index >= limit) { return ""; }
     let auth = new AuthCrypto {};
-    let digest = auth.digest(token);
+    let proof = auth.sha256Url(token.substring(4, 47) + browser);
+    if (proof.byteLength() != 43) { return ""; }
     let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
-    if (permit == null) { return -1; }
-    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return -1; }
-    let now = nx_web_now();
-    let row = new Array<u8, 32> {};
-    let empty = new Array<u8, 32> {};
-    for (let i = 0; i < this.pendingLimit(); i = i + 1) {
-      let offset = i64(2048 * 158 + i * 40);
-      if (nx_web_array_number(permit, offset) > now) {
-        unsafe {
-          if (int(nx_web_array_read(permit, offset + 8, addressOf(&mut row), CSize(32))) == 0) { return -1; }
-          if (int(timingsafe_bcmp(addressOf(&mut row), digest.slice(0, 32), CSize(32))) == 0) {
-            if (retire) {
-              if (int(nx_web_array_write(permit, offset, 0, empty.slice(0, 32), CSize(32))) == 0) { return -1; }
-            }
-            return 1;
-          }
-        }
-      }
+    if (permit == null) { return "busy"; }
+    if (int(nx_web_array_init(permit, this.storageSize())) == 0) { return "busy"; }
+    let offset = base + 8 + i64(index * width);
+    if (nx_web_array_number(permit, offset) <= nx_web_now()) { return ""; }
+    let size = int(nx_web_array_number(permit, offset + 8));
+    if (size <= 43) { return ""; }
+    if (size > width - 16) { return ""; }
+    let row = new Array<u8, 619> {};
+    unsafe {
+      if (int(nx_web_array_read(permit, offset + 16, addressOf(&mut row), CSize(size))) == 0) { return "busy"; }
+      if (int(timingsafe_bcmp(addressOf(&mut row), proof, CSize(43))) != 0) { return ""; }
     }
-    return 0;
+    if (retire) {
+      let empty = new Array<u8, 627> {};
+      if (int(nx_web_array_write(permit, offset, 0, empty.slice(0, width - 8), CSize(width - 8))) == 0) { return "busy"; }
+      return "";
+    }
+    let reader = new TextReader { handle: nx_io_decode(row.slice(43, size), 0) };
+    reader.check("session");
+    return reader.readAll();
   }
 }

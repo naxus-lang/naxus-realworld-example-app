@@ -16,6 +16,10 @@ CREATE ROLE rw_auth LOGIN;
 GRANT USAGE ON SCHEMA realworld TO rw_auth;
 GRANT SELECT, INSERT ON realworld."User", realworld."Account" TO rw_auth;
 GRANT SELECT, INSERT, DELETE ON realworld."RefreshToken" TO rw_auth;
+GRANT SELECT, INSERT, DELETE ON realworld."SessionAccess" TO rw_auth;
+-- PostgreSQL requires UPDATE on a column for FOR UPDATE SKIP LOCKED in prune.
+GRANT UPDATE ("expiresAt") ON realworld."SessionAccess" TO rw_auth;
+GRANT SELECT ON realworld."SessionAccess" TO writer, rw_read;
 GRANT UPDATE ("createdAt") ON realworld."RefreshToken" TO rw_auth, writer;
 GRANT SELECT (id, "userId", "expiresAt") ON realworld."RefreshToken" TO writer, rw_read;
 GRANT USAGE ON SEQUENCE realworld."User_id_seq", realworld."Account_id_seq", realworld."RefreshToken_id_seq" TO rw_auth;
@@ -58,7 +62,7 @@ def database(compiler=COMPILER):
         project = support["Project"](sdk, Path(tmp), env)
         support["privileges"](project)
         shutil.copytree(ROOT / "migrations", project.dir)
-        project.run("deploy", contains=["applied initial", "applied replay"])
+        project.run("deploy", contains=["applied initial", "applied replay", "applied sessions"])
         project.run("status")
         project.sql(SEED)
         # The server receives only dedicated application profiles.

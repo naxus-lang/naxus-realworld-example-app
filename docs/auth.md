@@ -14,9 +14,9 @@
 
 ## API と Web の境界
 
-- [JWT](../apps/server/auth/session-tokens.nx) と [Cookie・CSRF](../apps/server/auth/session-cookies.nx) は開発 SDK の暗号・HTTP 機能を使用します。認証を代行する Python サーバーや内部用 Cookie は使いません。セッションを発行するのは認証用取引の確定が確認できた場合だけです。
-- [鍵の供給](../apps/server/auth/session-keys.nx)は保管・更新方法の決定まで無効です。通常ビルドではログイン開始が503となり、セッションを発行できません。[試験準備](../tools/session_fixture.py)では一時コピーだけに専用の鍵供給を組み込み、発行者と API の鍵を分けます。Python の[依存](../tools/requirements.txt)は試験用です。
-- Web には DB 接続情報、署名鍵、CSRF 鍵を渡しません。[同一オリジン試験](../tools/session_delivery.py)では、API で開始した認可のコールバック、更新、ログアウトを Web 経由で行います。Web の転送先検査は相対パスに限るため、外部 HTTPS への認可開始の転送は未接続です。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーをログに残さないでください。
+- Native API は認証用の取引が確定した後に [Cookie](../apps/server/auth/session-cookies.nx) を発行します。アプリ独自の JWT 署名鍵は不要です。Google の ID トークンの署名検証と OAuth クライアントの設定は引き続き必要です。
+- アクセス用 ID は32バイトの乱数を16進表記します。[登録待ち用 ID](../apps/server/auth/login-flows.nx) は4桁の検索位置と32バイトの乱数からなります。どちらも利用者情報を含みません。照合には乱数と HttpOnly のブラウザ識別値を結び付けた SHA-256 を使います。[試験用の発行者](../tools/session_fixture.py)の秘密鍵は API に渡しません。
+- Web には DB 接続情報や Google のクライアントシークレットを渡しません。[同一オリジン試験](../tools/session_delivery.py)では、API で開始した認可のコールバック、更新、ログアウトを Web 経由で行います。Web の転送先検査は相対パスに限るため、外部 HTTPS への認可開始の転送は未接続です。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーをログに残さないでください。
 - [認証専用接続](../apps/server/auth/session-query.nx)は realworld_auth を PgAsync.runInPool の1で開きます。記事用の realworld_writer・realworld_reader は0です。[専用 DB のロールと権限](../tools/article_db.py)で記事用の接続にはトークン列の読み取りを許可しません。試験時の移行は起動前に行います。HTTP の要求でスキーマを変更しません。
 
 ## 本人と登録
@@ -24,7 +24,7 @@
 1. GET /api/auth/login/google で state、ブラウザの一時 Cookie、nonce、PKCE S256 の検証値を生成します。対応は5分間・一度限りです。GET /api/auth/callback で重複パラメーターや別ブラウザを拒否します。トークン交換・公開鍵取得は固定した HTTPS 接続先に限定し、転送を追いません。[OAuth 2.0 のセキュリティ勧告](https://www.rfc-editor.org/rfc/rfc9700.html)を参照してください。
 2. Google の公開鍵、kid、RS256 署名、発行者、単一の対象クライアント、azp があればその一致、発行時刻、有効期限、nonce、確認済みメール、sub を検査します。[Google の OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) に従い、識別には google と sub の組を使います。検証した sub とメールは可視 ASCII に限定しています。メールや利用者名が一致するだけでアカウントを結合しません。
 3. [SessionStore](../apps/server/auth/session-store.nx) は Account.userId から User.id と User.publicId を引き、ブラウザに対応する以前のセッションを失効させます。既存ならセッションを作って / へ、未登録なら登録保留を発行して /register へ戻します。拒否時は /login?error=access_denied です。
-4. GET /api/auth/pending-registration は保留中の email、または空の200です。[POST /api/auth/register](../apps/server/auth/registration-controller.nx) は本人確認済みの保留情報と username を使い、UUID の publicId を持つ User、Account、RefreshToken を同じ取引で作成します。入力不備422、保留なし400、無効401、重複409、成功201です。保留と access は [JWT の用途分離](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.12)に沿って typ・aud・必須項目を検査し、ブラウザに結び付けます。保留は発行済み照合値も検査します。
+4. GET /api/auth/pending-registration は保留中の email、または空の200です。[POST /api/auth/register](../apps/server/auth/registration-controller.nx) は本人確認済みの保留情報と username を使い、UUID の publicId を持つ User、Account、RefreshToken、SessionAccess を同じ取引で作成します。入力不備422、保留なし400、無効401、重複409、成功201です。登録待ちの ID と access は別の領域で照合します。登録待ちの sub と email は API のメモリ内に保持し、登録またはログアウト時に破棄します。
 5. 応答喪失後はセッションと必要に応じて保留を再照会します。取引の確定前と確定後の切断は、どちらも503になり得ます。保留が見えても登録結果は断定できません。再ログインで確認し、登録を自動再送しません。
 
 ## セッションと再発行
@@ -38,7 +38,7 @@
 | 記事一覧と詳細 | access と有効な DB 行があれば閲覧者の状態を反映し、それ以外は匿名です。refresh は Path のため記事 API へ届きません。 |
 | 記事の変更 | 画面は送信前に /me で本人を照会し、[再送契約](articles.md)の publicId を比較します。API は取引内で本人と所有権を再検査します。 |
 
-access の sub は User.publicId、sid は RefreshToken.id です。両方と関連先・有効期限を DB で照合します。refresh は64バイトの乱数を16進表記し、ブラウザ識別用乱数と結んだ SHA-256 だけを既存の token 列に保存します。更新は同じ行を共有ロックし、複数の更新で refresh の寿命を延ばしません。失効が先行していれば更新を拒否します。[期限処理](../tools/prune/main.nx)は期限切れセッションを1回に最大500件削除します。清掃を待たずに期限を検査します。
+[セッション管理](../apps/server/auth/session-store.nx)では、アクセス用 ID の照合値を SessionAccess.digest に保存します。親の RefreshToken と User を結合し、アクセス用 ID の15分と親の14日間の両方の期限を確認します。refresh は64バイトの乱数を16進表記し、ブラウザ識別値と結んだ SHA-256 だけを token 列に保存します。更新は親を共有ロックし、期限を延ばさずにアクセス用 ID を追加します。親を削除すると子もすべて削除されます。[期限処理](../tools/prune/main.nx)では期限切れの子と親をそれぞれ最大500件ずつ選択して削除します。清掃を待たずに期限を検査します。
 
 認証の再発行は[業務10操作のキーと初回結果](migrations.md#冪等性記録の契約)に含めません。取消や通信断で応答ヘッダーまで届いたかにより Cookie の適用が変わります。[画面](../apps/client/auth/session-component.nx)は更新・本人照会・ログアウト後に状態を1回照会します。照会自体に失敗した場合は手動確認まで停止します。業務変更を自動再送しません。
 
@@ -55,7 +55,7 @@ access の sub は User.publicId、sid は RefreshToken.id です。両方と関
 | csrf-session-id | / | 365日 | 有 |
 | XSRF-TOKEN | / | ブラウザセッション | 無 |
 
-認証状態の切り替えで CSRF 用の組を作り直します。変更要求ではブラウザ識別用乱数から HMAC で求めた値、XSRF-TOKEN、x-xsrf-token の一致を検査します。Origin がある場合は設定値に限定します。[OWASP の CSRF 対策](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)を参照してください。
+認証状態の切り替えで CSRF 用の組を作り直します。変更要求ではHttpOnly のブラウザ識別用乱数のダイジェストを鍵として用途別の固定文字列に対して計算した HMAC、XSRF-TOKEN、x-xsrf-token の一致を検査します。Origin がある場合は設定値に限定します。[OWASP の CSRF 対策](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)を参照してください。
 
 ## 固定版との差と検査
 
@@ -65,4 +65,4 @@ access の sub は User.publicId、sid は RefreshToken.id です。両方と関
 
 - [check_identity.py](../tools/check_identity.py) はローカルの署名発行者と専用 PostgreSQL で拒否、期限、同時更新、登録競合、再起動、失効と確定前後の切断を調べます。[Google 用の検査](../tools/google_contract.py)は外向きの HTTPS 通信を試験用発行者に置換します。登録保留の満杯試験では一時コピーの上限を2に縮めます。503 のときは SDK が削除も含めて Set-Cookie を送らないこと、既存の保留を維持し、ログアウトで空きが戻ることを調べます。Google の実アカウント、実環境の TLS、同意画面、実鍵の更新は未検証です。
 - [認証画面](../tools/identity_browser.py)と[記事試験](../tools/check_article_replay.py)で Chrome、API、DB を照合します。いずれも Debug・Release の1・4ワーカーで API を確認し、4ワーカーで Chrome を使います。--native-only は画面を省きます。
-- state と保留の照合値は各2048件までの単一プロセス内にあります。再起動後の認可途中や登録保留はログインからやり直します。確定済みセッションは同じ鍵と DB で再開できます。複数の API プロセス間での共有、鍵のローテーション、負荷制限、運用監視、実環境への配備、macOS arm64 以外での検証は残っています。
+- 単一の API プロセス内で全ワーカーが認可途中と登録待ちを各2,048件まで共有します。空きがなければ503を返します。再起動後は認可途中と登録待ちはやり直しです。確定済みのアクセス用 ID と refresh は再起動後も有効期限内なら同じブラウザで使用できます。複数プロセスへの分散、負荷制限、実環境への配備は未検証です。

@@ -6,34 +6,44 @@ class SessionStore {
       '$$email$$,u.email,$$bio$$,coalesce(u.bio,$$$$),$$image$$,coalesce(u.image,$$$$))::text AS result ';
   }
 
+  // A short-lived handle is never useful after the parent session expires.
+  grantAccess(parameter: string): string {
+    return ', issued AS (INSERT INTO realworld."SessionAccess" (digest,"sessionId","expiresAt") ' +
+      'SELECT ' + parameter + ',id,statement_timestamp() AT TIME ZONE $$UTC$$ + interval $$15 minutes$$ FROM r) ';
+  }
+
   issue(): string {
     return ', r AS (INSERT INTO realworld."RefreshToken" (token,"userId","expiresAt") ' +
       'SELECT $1,id,statement_timestamp() AT TIME ZONE $$UTC$$ + interval $$14 days$$ FROM u RETURNING id,"userId") ' +
-      this.member() + 'FROM r JOIN u ON u.id=r."userId"';
+      this.grantAccess("$5") + this.member() + 'FROM r JOIN u ON u.id=r."userId"';
+  }
+
+  session(parameter: string): string {
+    return '(SELECT "sessionId" FROM realworld."SessionAccess" WHERE digest=' + parameter +
+      ' AND digest<>$$$$ AND "expiresAt">statement_timestamp() AT TIME ZONE $$UTC$$)';
   }
 
   // Never use email to link an existing account.
-  login(digest: string, sub: string, access: string, refresh: string): string {
+  login(digest: string, sub: string, access: string, refresh: string, fresh: string): string {
     let args = new List<string> {};
     args.add(digest);
     args.add(sub);
     args.add(access);
     args.add(refresh);
-    let query = new SessionQuery { sql: 'WITH removed AS (DELETE FROM realworld."RefreshToken" t USING realworld."User" v ' +
-      'WHERE t."userId"=v.id AND ((t.id=nullif(split_part($3,$$.$$,1),$$$$)::integer ' +
-      'AND v."publicId"=split_part($3,$$.$$,2)) OR ($4<>$$$$ AND t.token=$4))), u AS (SELECT u.* FROM realworld."Account" a ' +
+    args.add(fresh);
+    let query = new SessionQuery { sql: 'WITH removed AS (DELETE FROM realworld."RefreshToken" t ' +
+      'WHERE t.id=' + this.session("$3") + ' OR ($4<>$$$$ AND t.token=$4)), u AS (SELECT u.* FROM realworld."Account" a ' +
       'JOIN realworld."User" u ON u.id=a."userId" WHERE a.provider=$$google$$ AND a.sub=$2)' + this.issue() };
     return query.run(args);
   }
 
-  // Unique constraints settle concurrent callbacks. A failure in any CTE
-  // aborts the whole transaction, including the new user and login.
-  register(digest: string, sub: string, email: string, name: string): string {
+  register(digest: string, sub: string, email: string, name: string, fresh: string): string {
     let args = new List<string> {};
     args.add(digest);
     args.add(sub);
     args.add(email);
     args.add(name);
+    args.add(fresh);
     let query = new SessionQuery { sql: 'WITH u AS (INSERT INTO realworld."User" ("publicId","updatedAt",email,username) ' +
       'VALUES(gen_random_uuid()::text,statement_timestamp(),$3,$4) RETURNING *),' +
       'a AS (INSERT INTO realworld."Account" ("updatedAt","userId",provider,sub,email) ' +
@@ -41,8 +51,6 @@ class SessionStore {
     return query.run(args);
   }
 
-  // Resolve access by *both* public ID and session, or refresh by digest.
-  // Access only ever contains a row reference, never a refresh credential.
   find(access: string, refresh: string): string {
     if (access == "") { if (refresh == "") { return ""; } }
     let args = new List<string> {};
@@ -51,8 +59,21 @@ class SessionStore {
     let query = new SessionQuery { sql: this.member() +
       'FROM realworld."RefreshToken" r JOIN realworld."User" u ON u.id=r."userId" ' +
       'WHERE r."expiresAt">statement_timestamp() AT TIME ZONE $$UTC$$ AND ' +
-      '((r.id=nullif(split_part($1,$$.$$,1),$$$$)::integer AND u."publicId"=split_part($1,$$.$$,2)) ' +
-      'OR ($2<>$$$$ AND r.token=$2)) ORDER BY (r.id::text=split_part($1,$$.$$,1)) DESC LIMIT 1 FOR SHARE OF r' };
+      '(r.id=' + this.session("$1") + ' OR ($2<>$$$$ AND r.token=$2)) ' +
+      'ORDER BY (r.id=' + this.session("$1") + ') DESC LIMIT 1 FOR SHARE OF r' };
+    return query.run(args);
+  }
+
+  renew(refresh: string, fresh: string): string {
+    if (refresh == "") { return ""; }
+    if (refresh == "invalid") { return ""; }
+    if (fresh == "") { return "unknown"; }
+    let args = new List<string> {};
+    args.add(refresh);
+    args.add(fresh);
+    let query = new SessionQuery { sql: 'WITH r AS (SELECT id,"userId" FROM realworld."RefreshToken" WHERE token=$1 ' +
+      'AND "expiresAt">statement_timestamp() AT TIME ZONE $$UTC$$ FOR SHARE)' +
+      this.grantAccess("$2") + this.member() + 'FROM r JOIN realworld."User" u ON u.id=r."userId"' };
     return query.run(args);
   }
 
@@ -60,9 +81,8 @@ class SessionStore {
     let args = new List<string> {};
     args.add(access);
     args.add(refresh);
-    let query = new SessionQuery { sql: 'WITH removed AS (DELETE FROM realworld."RefreshToken" r USING realworld."User" u ' +
-      'WHERE r."userId"=u.id AND ((r.id=nullif(split_part($1,$$.$$,1),$$$$)::integer ' +
-      'AND u."publicId"=split_part($1,$$.$$,2)) OR ($2<>$$$$ AND r.token=$2))) SELECT $$ok$$::text AS result' };
+    let query = new SessionQuery { sql: 'WITH removed AS (DELETE FROM realworld."RefreshToken" r ' +
+      'WHERE r.id=' + this.session("$1") + ' OR ($2<>$$$$ AND r.token=$2)) SELECT $$ok$$::text AS result' };
     return query.run(args);
   }
 }

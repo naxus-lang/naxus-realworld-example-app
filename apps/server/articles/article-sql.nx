@@ -28,12 +28,12 @@ class ArticleSql {
       '$$article$$,' + this.fields() + ')::text END';
   }
 
-  // $1 is sid.publicId, produced only after JWT verification. The session
-  // must be live in the same snapshot as the article read or reservation.
+  // Match both deadlines in the same snapshot as the data or write reservation.
   viewer(): string {
-    return 'SELECT v.id FROM realworld."User" v JOIN realworld."RefreshToken" t ON t."userId"=v.id ' +
-      'WHERE v."publicId"=split_part($1,$$.$$,2) AND t.id=nullif(split_part($1,$$.$$,1),$$$$)::integer ' +
-      'AND t."expiresAt">transaction_timestamp() AT TIME ZONE $$UTC$$';
+    return 'SELECT v.id FROM realworld."SessionAccess" h JOIN realworld."RefreshToken" t ON t.id=h."sessionId" ' +
+      'JOIN realworld."User" v ON t."userId"=v.id WHERE h.digest=$1 AND h.digest<>$$$$ AND ' +
+      'h."expiresAt">transaction_timestamp() AT TIME ZONE $$UTC$$ AND ' +
+      't."expiresAt">transaction_timestamp() AT TIME ZONE $$UTC$$';
   }
 
   detail(): string {

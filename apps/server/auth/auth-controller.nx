@@ -31,7 +31,7 @@ class AuthController {
   @Get("/check-session")
   session(req: HttpRequest) {
     if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
-    let record = this.store.find(this.cookies.accessReference(), this.cookies.refreshDigest());
+    let record = this.store.find(this.cookies.accessDigest(), this.cookies.refreshDigest());
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") {
       if (this.cookies.ensureBrowser() == false) { return this.unavailable(); }
@@ -52,7 +52,6 @@ class AuthController {
   @Get("/login/google")
   startGoogle(req: HttpRequest) {
     if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
-    if (this.cookies.ready() == false) { return this.unavailable(); }
     let binding = this.google.start();
     if (binding == "") { return this.unavailable(); }
     Http.setCookie("login-state", binding, this.cookies.options("/api/auth", 300));
@@ -92,7 +91,7 @@ class AuthController {
     let email = identity.substring(at + 1, identity.length());
     let fresh = this.cookies.prepare();
     if (fresh.digest == "") { return this.unavailable(); }
-    let record = this.store.login(fresh.digest, sub, this.cookies.accessReference(), this.cookies.refreshDigest());
+    let record = this.store.login(fresh.digest, sub, this.cookies.accessDigest(), this.cookies.refreshDigest(), fresh.accessDigest);
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") {
       if (this.cookies.beginRegistration(sub, email, fresh.browser) == false) { return this.unavailable(); }
@@ -100,7 +99,7 @@ class AuthController {
     }
     let user = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-    if (this.cookies.issue(user.sid, user.id, fresh) == false) { return this.unavailable(); }
+    if (this.cookies.issue(fresh) == false) { return this.unavailable(); }
     return Http.redirect("/");
   }
 
@@ -114,16 +113,21 @@ class AuthController {
   @Get("/me")
   me(req: HttpRequest) {
     if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
-    let access = this.cookies.accessReference();
-    let record = this.store.find(access, this.cookies.refreshDigest());
+    let access = this.cookies.accessDigest();
+    let record = this.store.find(access, "");
+    let next = "";
+    if (record == "") {
+      next = this.cookies.newAccess();
+      record = this.store.renew(this.cookies.refreshDigest(), this.cookies.lookup(next, this.cookies.browser()));
+    }
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
     let member = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-    if (access != member.sid + "." + member.id) {
-      if (this.cookies.issueAccess(member.sid, member.id) == false) { return this.unavailable(); }
+    if (next != "") {
+      if (this.cookies.issueAccess(next) == false) { return this.unavailable(); }
     }
-    if (access == member.sid + "." + member.id) {
+    if (next == "") {
       if (this.cookies.ensureBrowser() == false) { return this.unavailable(); }
     }
     let user = new CurrentUserDto { id: member.id, username: member.username };
@@ -157,7 +161,8 @@ class AuthController {
       if (digest == "") {
         return this.failure(401.0, "", "No refresh token provided");
       }
-      let record = this.store.find("", digest);
+      let next = this.cookies.newAccess();
+      let record = this.store.renew(digest, this.cookies.lookup(next, this.cookies.browser()));
       if (record == "unknown") { return this.unavailable(); }
       if (record == "") {
         if (this.cookies.clear() == false) { return this.unavailable(); }
@@ -165,11 +170,11 @@ class AuthController {
       }
       let user = Json.decodeInput<Member>(record, "");
       if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-      if (this.cookies.issueAccess(user.sid, user.id) == false) { return this.unavailable(); }
+      if (this.cookies.issueAccess(next) == false) { return this.unavailable(); }
       let updated = new RefreshDto { success: true };
       return Http.json(updated);
     }
-    let outcome = this.store.revoke(this.cookies.accessReference(), this.cookies.refreshDigest());
+    let outcome = this.store.revoke(this.cookies.accessDigest(), this.cookies.refreshDigest());
     if (outcome != "ok") { return this.unavailable(); }
     if (this.cookies.clear() == false) { return this.unavailable(); }
     let result = new LogoutDto { success: true };

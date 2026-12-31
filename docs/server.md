@@ -22,7 +22,7 @@
 
 ## 変更と再照会
 
-[認証と CSRF](auth.md)を確認し、[10操作の保存規約](migrations.md#冪等性記録の契約)を使います。すべての変更で Idempotency-Key が必須です。1～128文字の ASCII 英数字とピリオド、下線、ハイフンを使います。Article-Version が必要なのは記事の編集・削除です。画面は送信直前に /api/auth/me で確認した publicId を expectedActor に指定できます。アカウント切替の検出に使い、許可は署名・セッション行・対象の権限で決めます。
+[認証と CSRF](auth.md)を確認し、[10操作の保存規約](migrations.md#冪等性記録の契約)を使います。すべての変更で Idempotency-Key が必須です。1～128文字の ASCII 英数字とピリオド、下線、ハイフンを使います。Article-Version が必要なのは記事の編集・削除です。画面は送信直前に /api/auth/me で確認した publicId を expectedActor に指定できます。アカウント切替の検出に使い、許可はブラウザとの対応・セッション行・対象の権限で決めます。
 
 |操作|入力|成功|
 |---|---|---|
@@ -34,7 +34,7 @@
 
 設定の username は3文字以上です。登録時の英数字と下線の制限は設定変更には適用しません。email は引用符を使わないローカル部と ASCII のドメイン名に対応します。[検査](../apps/server/settings/mailbox.nx)は固定版の IsEmail と完全には一致しません。email と username に null は指定できません。bio と image は省略で維持、null で消去、空文字はそのまま保存します。OAuth のため password は更新に使わず、照合値・保存結果にも含めません。変更対象の4項目がすべて省略された場合は更新日時を維持し、現在値を初回の結果として保存します。本文は100 KiB までです。JSON の構文不正や既知キーの重複は400、項目不正は422です。固定版とすべての診断の順序や文言の一致は保証しません。
 
-- [SessionTokens](../apps/server/auth/session-tokens.nx) が署名を検証し、[Native](../apps/server/articles/article-sql.nx) がセッション番号と不変の publicId を有効な行に照合します。読み取りと同じく、User.id を DB から取得します。設定変更はユーザーの一意列を変更できるため、予約前に本人の行を FOR UPDATE で保護します。
+- [SessionCookies](../apps/server/auth/session-cookies.nx) がブラウザに結び付いたアクセス用 ID の照合値を計算し、[Native](../apps/server/articles/article-sql.nx) がSessionAccess と RefreshToken の有効期限と親子関係を確認します。読み取りと同じく、User.id を DB から取得します。設定変更はユーザーの一意列を変更できるため、予約前に本人の行を FOR UPDATE で保護します。
 - [書き込み](../apps/server/articles/article-store.nx)は6個のパラメーターを渡します。記事の既存の照合形式は維持します。追加7操作は操作、パスの対象、削除コメント番号、使用する項目を正規化し、[再送の照合](../apps/server/replay-sql.nx)に使います。ユーザー入力を SQL 文字列には連結しません。
 - [コメント](../apps/server/comments/comment-sql.nx)と[設定](../apps/server/settings/settings-sql.nx)は RETURNING から初回の許可項目を組み立てます。[お気に入りとフォロー](../apps/server/relations.nx)は対象をロックし、複合キーに対する追加・解除後に同じ取引の別の文で結果を取得します。すでに希望の状態なら対象行数を変えません。記事の版も進めません。変更後の投影失敗は取引ごと取り消します。
 - 再送では対象と現行の権限を再確認します。初回対象の識別にはコメントとユーザーの publicId、お気に入りの記事の内部番号を使います。同名の別人にはフォロー結果を再利用できません。削除成功の再送は対象が消えていても入力を照合して204を返します。
@@ -51,4 +51,4 @@ python3 -B tools/check_identity.py
 python3 -B tools/check_article_replay.py
 ~~~
 
-[API 試験](../tools/check_api.py)は Debug・Release の各1・4ワーカーで、[27操作と5状態](../tools/api_matrix.py)、[入力、再送と同時実行](../tools/api_replay.py)、[確定後の応答喪失と再起動](../tools/api_outages.py)を確認します。--quick は Debug の1ワーカーだけです。試験専用のトリガーが変更された表名と操作だけを数えます。27操作の一覧では保留なしの登録と認可拒否を調べます。[コントローラー64件の比較](../tools/api_parity.py)では署名済みの保留からの登録、本人失効時の拒否、記事や設定の変更も検査します。Chrome を使う復旧手順は[統合と障害復旧](recovery.md)を参照してください。[旧通信試験](transport.md)は一時コピーで 4c8d0dc を使います。
+[API 試験](../tools/check_api.py)は Debug・Release の各1・4ワーカーで、[27操作と5状態](../tools/api_matrix.py)、[入力、再送と同時実行](../tools/api_replay.py)、[確定後の応答喪失と再起動](../tools/api_outages.py)を確認します。--quick は Debug の1ワーカーだけです。試験専用のトリガーが変更された表名と操作だけを数えます。27操作の一覧では保留なしの登録と認可拒否を調べます。[コントローラー64件の比較](../tools/api_parity.py)では登録待ちのセッションからの登録、本人失効時の拒否、記事や設定の変更も検査します。Chrome を使う復旧手順は[統合と障害復旧](recovery.md)を参照してください。[旧通信試験](transport.md)は一時コピーで 4c8d0dc を使います。

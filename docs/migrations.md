@@ -6,6 +6,7 @@
 |---|---|---|
 |[initial](../migrations/versions/initial.sql)|なし|固定コミット 2a8ad33 の Prisma 初期 SQL に合わせて realworld に7表42列を作成します。主キー7、一意索引7、通常索引11、外部キー9、所有列付きの SERIAL 5本です。|
 |[replay](../migrations/versions/replay.sql)|initial|Article に version を追加し、別表 IdempotencyRecord とその主キー、期限索引2本を作成します。Migration の履歴は naxus_migration にあります。|
+|[sessions](../migrations/versions/sessions.sql)|replay|SessionAccess にアクセス用 ID の照合値、親セッション番号、期限を保存します。親の削除時に連動して削除します。|
 
 日時はタイムゾーンなしの TIMESTAMP(3) です。書き込み側で UTC ミリ秒を使います。更新時刻は版の代用にしません。初版は移植元と同じく Article.tags の NULL を許します。既存の NULL、空配列、要素の順序と重複を保ちます。読み出し時に列の NULL を空配列とし、NULL 要素・多次元配列を拒否する処理は業務側が担当します。記事の version は既存行も、挿入時に省略した新規行も1になります。NULL は指定できません。更新時の版の照合・加算は DB の自動処理に含みません。
 
@@ -19,9 +20,11 @@
 
 |開始状態|手順|
 |---|---|
-|空の配備先|未適用版を確認し、`naxus migrate deploy` で initial、replay の順に適用します。|
-|履歴のない既存 DB|固定版と同じスキーマであることを確認して `naxus migrate baseline initial` で初版だけを記録します。差がある場合は停止します。次に `naxus migrate deploy` で replay を適用します。|
+|空の配備先|未適用版を確認し、`naxus migrate deploy` で initial、replay、sessions の順に適用します。|
+|履歴のない既存 DB|固定版と同じスキーマであることを確認して `naxus migrate baseline initial` で初版だけを記録します。差がある場合は停止します。次に `naxus migrate deploy` で replay、sessions を適用します。|
 |既に履歴がある配備先|`naxus migrate status` で未適用・失敗・ドリフトを区別し、未適用の版だけを配備します。|
+
+sessions の適用後は[専用 DB の権限設定](../tools/article_db.py)に合わせて SessionAccess の権限を設定します。記事用の接続は参照のみ、認証用の接続は参照・挿入・削除に加え、期限処理の行ロック用に expiresAt 列の更新権限が必要です。
 
 業務の読み書きと手動 DDL を止め、適用後に status、diff で履歴、実体、宣言の一致を確認します。未適用版のある status は終了値1です。失敗時は先に履歴と実体を確認します。直前の版に戻っている場合だけ、例えば `naxus migrate resolve --rolled-back replay` で取消を記録して再試行します。適用済み SQL を編集しません。将来の変更は `naxus migrate dev --create-only 新版名` で案を作ります。版名は英数字と下線を使います。レビュー後に versions に SQL を置き、版名・親版・ファイル全体の SHA-256・transaction を approved に追記します。
 

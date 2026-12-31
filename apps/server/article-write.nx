@@ -1,3 +1,5 @@
+import { SessionStore } from "./auth/session-store.nx";
+import { Member } from "./auth/member.nx";
 import { SessionCookies } from "./auth/session-cookies.nx";
 import { HttpRequest } from "@naxus/http";
 import { HttpResponse } from "@naxus/http";
@@ -6,9 +8,9 @@ import { InputError } from "./input-error.nx";
 
 // The store checks the session and owner again inside the transaction.
 class ArticleWrite {
-  constructor(private codes: ErrorCode, private cookies: SessionCookies) {}
+  constructor(private codes: ErrorCode, private cookies: SessionCookies, private sessions: SessionStore) {}
 
-  actor(): string { return this.cookies.accessReference(); }
+  actor(): string { return this.cookies.accessDigest(); }
 
   response(value: string, success: double): HttpResponse {
     if (value == "invalid") { return this.failure(400.0, "", "Invalid operation key or article version"); }
@@ -47,7 +49,7 @@ class ArticleWrite {
   session(req: HttpRequest): int {
     if (this.cookies.unique(req) == false) { return 400; }
     if (this.cookies.verified(req) == false) { return 403; }
-    let actor = this.cookies.accessReference();
+    let actor = this.cookies.accessDigest();
     if (actor == "") { return 401; }
     // Detect an account change between browser preflight and transmission.
     // This hint can only deny a write. API callers may omit it.
@@ -57,17 +59,18 @@ class ArticleWrite {
       if (q.count("expectedActor") != 1) { return 403; }
       if (q.hasNul("expectedActor")) { return 403; }
       let expected = q.first("expectedActor");
-      for (let pos = 0; pos < actor.length(); pos = pos + 1) {
-        if (actor.codePointAt(pos) == 46) {
-          if (expected == actor.substring(pos + 1, actor.length())) { return 0; }
-        }
-      }
-      return 403;
+      let record = this.sessions.find(actor, "");
+      if (record == "unknown") { return 503; }
+      if (record == "") { return 401; }
+      let member = Json.decodeInput<Member>(record, "");
+      if (Json.peekDecodeOk() == false) { return 503; }
+      if (expected != member.id) { return 403; }
     }
     return 0;
   }
 
   reject(req: HttpRequest, status: int): HttpResponse {
+    if (status == 503) { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
     if (status == 401) { return this.failure(401.0, this.codes.unauthorized(), "UNAUTHORIZED"); }
     if (status == 403) { return this.failure(403.0, this.codes.forbidden(), "Request not authorized"); }
     if (status == 413) { return this.failure(413.0, "", "Payload too large"); }

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from article_locks import hold, eventually
 from auth_support import Client, authenticated, call
-from session_fixture import PENDING
+from session_fixture import PENDING, ACCESS
 
 AUTH = "/api/auth/"
 CHECK, ME, REGISTER, LOOKUP, LOGOUT, RENEW = (AUTH + name for name in (
@@ -18,7 +18,7 @@ TOKENS = 'realworld."RefreshToken"'
 
 def revoke_race(port, db):
     # Pause DELETE after locking its token. A concurrent refresh cannot
-    # publish a session for a deleted row, even with a still valid JWT.
+    # publish a session for a deleted row, even with a still valid access handle.
     c = Client(port).login()
     db.sql(f'''CREATE FUNCTION realworld.wait_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
                BEGIN PERFORM pg_advisory_xact_lock(73148); RETURN OLD; END $$;
@@ -46,7 +46,7 @@ def durability(root, profile, db, env, keys, active, pending):
     sock = Path(env["PGHOST"])
     filename = ".s.PGSQL." + env["PGPORT"]
     original = Path(env["PGSERVICEFILE"]).read_text()
-    # Restart the Native listener and PG. Only the key material persists.
+    # Restart the Native listener and PG. Only the database session persists.
     subprocess.run(["pg_ctl","-D",sock/"data","-m","fast","-w","-l",sock/"server.log","restart"],
                    env=env, stdout=subprocess.DEVNULL, check=True)
     with authenticated(root, profile, env, keys) as port:
@@ -54,13 +54,15 @@ def durability(root, profile, db, env, keys, active, pending):
         assert pending.request(LOOKUP) is None
         pending.request(REGISTER, 401, {"username":"not_registered"})
         active.port = port
+        prior = active.jar[ACCESS]
         assert active.request(ME)["id"] == "fixture-writer-id"
+        assert active.jar[ACCESS] == prior
         active.request(RENEW, 200, {})
         db.sql("""DELETE FROM realworld."User" WHERE id=1""")
         assert not active.request(CHECK)["authenticated"]
         active.request(ME, 401)
         active.request(RENEW, 401, {})
-    print("same keys, Native and PostgreSQL restart, pending reset, account removal cascade OK")
+    print("Native and PostgreSQL restart, pending reset, account removal cascade OK")
 
     for after in (False, True):
         name = "late" if after else "early"

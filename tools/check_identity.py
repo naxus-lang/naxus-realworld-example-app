@@ -1,4 +1,4 @@
-"""Signed OIDC, app JWT, Native and disposable PostgreSQL. No external login."""
+"""Signed OIDC, server sessions, Native and disposable PostgreSQL. No external login."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
@@ -7,9 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-import time
 
-import jwt
+import re
 from article_db import COMPILER, database, prune_tool
 from auth_support import Client, authenticated, call, issuer, CALLBACK
 from check_article_replay import workers
@@ -24,6 +23,7 @@ AUTH = "/api/auth/"
 CHECK, ME, REGISTER, LOOKUP, LOGOUT, RENEW = (AUTH + name for name in (
     "check-session", "me", "register", "pending-registration", "logout", "refresh"))
 TOKENS = 'realworld."RefreshToken"'
+HANDLES = 'realworld."SessionAccess"'
 USER = 'realworld."User"'
 ACCOUNT = 'realworld."Account"'
 GUEST = {"authenticated": False}
@@ -87,11 +87,8 @@ def oauth(port, keys, sql):
     assert sql("SELECT count(*) FROM " + TOKENS) == "1"
     assert c.request(CHECK)["user"]["username"] == "local_writer" and not attributes(c.fields)
     assert c.request(ME) == {"id":"fixture-writer-id", "username":"local_writer"} and not attributes(c.fields)
-    claims = jwt.decode(c.jar[ACCESS], keys.private_key.public_key(), algorithms=["RS256"],
-                        audience=ACCESS, issuer="realworld")
-    assert claims["sub"] == "fixture-writer-id" and claims["binding"] == digest(c.jar[CSRF])
-    assert claims["exp"] - claims["iat"] == 900 and type(claims["sid"]) is int
-    assert set(claims) == {"aud", "iss", "sub", "sid", "jti", "iat", "exp", "binding"}
+    assert re.fullmatch(r"[0-9a-f]{64}", c.jar[ACCESS])
+    assert re.fullmatch(r"[0-9a-f]{128}", c.jar[REFRESH])
     assert attributes(Client(port).login("collision", "/register").fields) == {
         CSRF: True, XSRF: True, FLOW: False, PENDING: True, ACCESS: False, REFRESH: False}
     print("OIDC one use, browser binding, denial, duplicate parameters, 12 exchange/ID failures, "
@@ -99,14 +96,7 @@ def oauth(port, keys, sql):
     return c
 
 
-def expired(keys, token, purpose):
-    claims = jwt.decode(token, keys.private_key.public_key(), algorithms=["RS256"], audience=purpose)
-    claims["exp"] = int(time.time()) - 1
-    claims["iat"] = claims["exp"] - LIFETIME[purpose]
-    return jwt.encode(claims, keys.private_key, algorithm="RS256", headers={"typ": purpose + "+jwt"})
-
-
-def refresh(c, keys, sql, prune, env):
+def refresh(c, sql, prune, env):
     before = sql(f'SELECT id, "expiresAt" FROM {TOKENS}')
     assert sql(f'''SELECT length(token), "expiresAt" - "createdAt" BETWEEN interval '14 days' - interval '1 second'
             AND interval '14 days' + interval '1 second' FROM {TOKENS}''') == "64|t"
@@ -114,6 +104,9 @@ def refresh(c, keys, sql, prune, env):
     for kind in (ACCESS, REFRESH, PENDING):
         assert kind not in c.request(CHECK)["user"]
     access = c.jar[ACCESS]
+    expected = digest("access." + access + "." + c.jar[CSRF])
+    assert sql(f"""SELECT digest, "expiresAt" - (statement_timestamp() AT TIME ZONE 'UTC')
+            BETWEEN interval '14 minutes' AND interval '15 minutes 1 second' FROM {HANDLES}""") == expected + "|t"
     for name in (ACCESS, REFRESH, CSRF, XSRF):
         headers = c.headers()
         headers["Cookie"] += "; " + name + "=duplicate"
@@ -127,9 +120,8 @@ def refresh(c, keys, sql, prune, env):
     separate.request(ME, 401)
     separate.request(RENEW, 401, {})
     assert not attributes(separate.fields)[ACCESS]
-    for value in ("", access[:-6] + "broken", expired(keys, access, ACCESS),
-                  keys.sign(PENDING, c.jar[CSRF], sub="other", email="new@example.invalid"),
-                  keys.sign(ACCESS, c.jar[CSRF], sub="fixture-peer-id", sid=1)):
+    pending = Client(c.port).login("collision", "/register").jar[PENDING]
+    for value in ("", access[:-6] + "broken", pending, c.jar[REFRESH], "0000" + "a"*43):
         other = clone(c)
         other.jar[ACCESS] = value
         only = clone(other)
@@ -143,6 +135,10 @@ def refresh(c, keys, sql, prune, env):
     del missing.jar[REFRESH]
     assert missing.request(RENEW, 401, {})["errorCode"] == "" and not attributes(missing.fields)
     assert missing.request(CHECK)["authenticated"]
+    sql(f"""UPDATE {HANDLES} SET "expiresAt"=clock_timestamp() AT TIME ZONE 'UTC'""")
+    missing.request(ME, 401)
+    assert c.request(ME)["id"] == "fixture-writer-id" and c.jar[ACCESS] != access
+    access = c.jar[ACCESS]
     invalid = clone(c)
     invalid.jar[REFRESH] = "unrecognized"
     assert invalid.request(RENEW, 401, {})["errorCode"] == ""
@@ -175,11 +171,12 @@ def refresh(c, keys, sql, prune, env):
     c.request(RENEW, 401, {})
     subprocess.run([prune], env=env, check=True)
     assert sql(f"SELECT count(*) FROM {TOKENS}") == "0"
-    print("JWT type/signature/expiration/session mismatch, explicit and guard refresh, "
+    assert sql(f"SELECT count(*) FROM {HANDLES}") == "0"
+    print("opaque session type/browser mismatch, explicit and guard refresh, "
           "CSRF refusals, 8 simultaneous renewals without extension, DB expiry and prune OK")
 
 
-def registration(port, keys, sql):
+def registration(port, sql):
     c = Client(port).login("collision", "/register")
     assert c.request(REGISTER, 409, {"username":"unused"})["errorCode"] == "EMAIL_ALREADY_EXISTS"
     snapshot = clone(c)
@@ -190,27 +187,29 @@ def registration(port, keys, sql):
     assert c.request(LOOKUP) == {"email":"new@example.invalid"}
     assert c.request(CHECK) == GUEST
     assert sql(f"SELECT count(*) FROM {USER}") == "2"
-    for token in (expired(keys, c.jar[PENDING], PENDING), c.jar[PENDING] + "x",
-                  keys.sign(ACCESS, c.jar[CSRF], sid=1, sub="other")):
+    assert re.fullmatch(r"[0-9]{4}[A-Za-z0-9_-]{43}", c.jar[PENDING])
+    for token in (c.jar[PENDING] + "x", "0000" + "b"*43):
         other = clone(c)
         other.jar[PENDING] = token
         assert other.request(LOOKUP) is None
         other.request(REGISTER, 401, {"username":"real_user"})
-    # Even a correctly signed token must match this listener's issuance record.
+    # A pending handle must belong to this browser.
     other = clone(c)
-    other.jar[PENDING] = keys.sign(PENDING, c.jar[CSRF], sub="local-subject-03", email="new@example.invalid")
+    other.jar[PENDING] = Client(port).login("new", "/register").jar[PENDING]
     assert other.request(LOOKUP) is None
     other.request(REGISTER, 401, {"username":"real_user"})
     c.request(REGISTER, 422, {"username":"a!"})
     assert c.request(REGISTER, 409, {"username":"local_writer"})["errorCode"] == "USERNAME_ALREADY_EXISTS"
-    # A failing last insert must roll back both related rows and keep pending valid.
-    sql(f"REVOKE INSERT ON {TOKENS} FROM rw_auth")
+    prior_count = sql(f"SELECT count(*) FROM {TOKENS}")
+    # A failing last insert must roll back the user, account and session and keep pending valid.
+    sql(f"REVOKE INSERT ON {HANDLES} FROM rw_auth")
     try:
         c.request(REGISTER, 503, {"username":"real_user"})
         assert not attributes(c.fields)
         assert c.request(LOOKUP) == {"email":"new@example.invalid"}
     finally:
-        sql(f"GRANT INSERT ON {TOKENS} TO rw_auth")
+        sql(f"GRANT INSERT ON {HANDLES} TO rw_auth")
+    assert sql(f"SELECT count(*) FROM {TOKENS}") == prior_count
     for table in (USER, ACCOUNT):
         assert sql("SELECT count(*) FROM "+table) == "2"
     prior = clone(c)
@@ -298,8 +297,8 @@ def run(profile, count, args):
         prune = prune_tool(db.sdk, root, profile)
         with authenticated(root, profile, env, keys) as port:
             c = oauth(port, keys, db.sql)
-            refresh(c, keys, db.sql, prune, env)
-            c = registration(port, keys, db.sql)
+            refresh(c, db.sql, prune, env)
+            c = registration(port, db.sql)
             ownership(c, db.sql)
             revoke_race(port, db)
             delivery(root, profile, port, keys, attributes)

@@ -84,7 +84,7 @@ class RegistrationController {
     let email = identity.substring(at + 1, identity.length());
     let fresh = this.cookies.prepare();
     if (fresh.digest == "") { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
-    let record = this.store.register(fresh.digest, sub, email, name);
+    let record = this.store.register(fresh.digest, sub, email, name, fresh.accessDigest);
     if (record == "name") {
       return this.failure(409.0, this.codes.usernameAlreadyExists(), this.codes.usernameAlreadyExists());
     }
@@ -94,7 +94,7 @@ class RegistrationController {
     if (record == "account") { return this.failure(409.0, "", "Account already registered"); }
     let user = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed"); }
-    if (this.cookies.issue(user.sid, user.id, fresh) == false) {
+    if (this.cookies.issue(fresh) == false) {
       return this.failure(503.0, "RESULT_UNKNOWN", "Session not confirmed");
     }
     let result = new RegisterDto { id: user.id, username: user.username, email: user.email };

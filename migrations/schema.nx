@@ -30,6 +30,15 @@ class Schema {
     keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_pkey", "primary", "actorId", "operation", "requestKey"));
     keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_resultExpiresAt_idx", "index", "resultExpiresAt", ""));
     keys.add(this.schema.key("IdempotencyRecord", "IdempotencyRecord_keyExpiresAt_idx", "index", "keyExpiresAt", ""));
+
+    // Each short-lived handle belongs to a durable browser session.
+    columns.add(this.schema.column("SessionAccess", "digest", "text", false, ""));
+    columns.add(this.schema.column("SessionAccess", "sessionId", "integer", false, ""));
+    columns.add(this.schema.column("SessionAccess", "expiresAt", "timestamp(3)", false, ""));
+    keys.add(this.schema.key("SessionAccess", "SessionAccess_pkey", "primary", "digest", ""));
+    keys.add(this.schema.key("SessionAccess", "SessionAccess_sessionId_idx", "index", "sessionId", ""));
+    keys.add(this.schema.key("SessionAccess", "SessionAccess_expiresAt_idx", "index", "expiresAt", ""));
+    keys.add(this.schema.foreign("SessionAccess", "SessionAccess_sessionId_fkey", "sessionId", "RefreshToken", "id", "CASCADE", "CASCADE", "session", "accessHandles"));
   }
 
   // Fixed 2a8ad33 schema used to verify the first migration independently.
