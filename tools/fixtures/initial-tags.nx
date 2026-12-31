@@ -1,0 +1,37 @@
+import { Controller, Get, HttpResponse } from "@naxus/http";
+import { PageData } from "./page-data.nx";
+import { ServerViews } from "./server-views.nx";
+import { TagsDto } from "contracts/tags-dto";
+import { ArticleRow } from "./articles/article-row.nx";
+import { IssueRow } from "./articles/issue-row.nx";
+import { TagRow } from "./tags/tag-row.nx";
+
+// Test listener only. Use the real contract, public path policy and generated
+// home view. Keep the article list empty until nested DTOs can be read.
+@Controller("/test")
+class PageController {
+  constructor(private data: PageData, private views: ServerViews) {}
+
+  @Get("/page")
+  page() {
+    let response = this.data.read("/api/tags");
+    if (this.data.success(response) == false) {
+      return new HttpResponse { status: 503.0, body: "unavailable", contentType: "text/plain" };
+    }
+    let result = Json.decode<TagsDto>(response.substring(1, response.length()));
+    if (Json.peekDecodeOk() == false) {
+      return new HttpResponse { status: 502.0, body: "invalid", contentType: "text/plain" };
+    }
+    let tags = new List<TagRow> {};
+    for (let i = 0; i < result.tags.length(); i = i + 1) {
+      tags.add(new TagRow { position: i + 1, label: result.tags[i] });
+    }
+    let articles = new List<ArticleRow> {};
+    let issues = new List<IssueRow> {};
+    let html = this.views.renderPage0("", 0, false, "", "", true,
+      "", "", "all", "", "", "", "", "", 0, false, "", issues, 0, "",
+      articles, true, 0, 20, false, "", tags, 0,
+      false, "", true, "", 0, "", "", 0, "", 0);
+    return new HttpResponse { status: 200.0, body: html, contentType: "text/html" };
+  }
+}
