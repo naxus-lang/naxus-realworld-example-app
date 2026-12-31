@@ -97,4 +97,20 @@ class IdentityJson {
     }
     return result;
   }
+
+  profile(claims: string): string {
+    let sub = this.visible(this.fields.field(claims, "sub"), 255);
+    if (sub == "") { return ""; }
+    let email = this.visible(this.fields.field(claims, "email"), 320);
+    let at = -1;
+    for (let i = 0; i < email.length(); i = i + 1) {
+      if (email.codePointAt(i) == 64) {
+        if (at >= 0) { return ""; }
+        at = i;
+      }
+    }
+    if (at < 1) { return ""; }
+    if (at + 1 >= email.length()) { return ""; }
+    return sub + " " + email;
+  }
 }

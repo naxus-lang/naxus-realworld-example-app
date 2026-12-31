@@ -47,7 +47,7 @@ def outages(root, profile, db, env, api_type, page, keys):
             service = Path(folder)/"interrupted.conf"
             service.write_text(original.replace("[realworld_writer]\nhost="+str(sock),
                                                 "[realworld_writer]\nhost="+folder))
-            with authenticated(root, profile, dict(env, PGSERVICEFILE=str(service)), keys) as (port, _), ThreadPoolExecutor(1) as pool:
+            with authenticated(root, profile, dict(env, PGSERVICEFILE=str(service)), keys) as port, ThreadPoolExecutor(1) as pool:
                 api = api_type(port)
                 interruption = pool.submit(drop, listener, str(sock/filename), after)
                 if page:
@@ -63,7 +63,7 @@ def outages(root, profile, db, env, api_type, page, keys):
         # Restart PostgreSQL as well as the process. Only a durable record can answer.
         subprocess.run(["pg_ctl", "-D", sock/"data", "-w", "-m", "fast", "-l", sock/"server.log", "restart"],
                        env=env, stdout=subprocess.DEVNULL, check=True)
-        with authenticated(root, profile, env, keys) as (port, _):
+        with authenticated(root, profile, env, keys) as port:
             api = api_type(port)
             if page:
                 result = page[1](port)

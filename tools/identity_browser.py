@@ -9,8 +9,8 @@ from article_db import COMPILER
 from check_workspace import build
 from check_tags import observe_abort
 from tags_server import Gateway, gateway
-from identity.credentials import ACCESS, REFRESH, PENDING, XSRF
-from identity.gateway import LOGIN
+from session_fixture import ACCESS, REFRESH, PENDING, XSRF
+from auth_support import LOGIN
 
 
 class Observe(Gateway):
@@ -54,11 +54,11 @@ def browser(root, profile, db, keys, port, chrome):
     sys.path.insert(0, str(COMPILER / "scripts/bootstrap"))
     dev = run_path(str(COMPILER / "scripts/bootstrap/test-dev.py"))
     build(root, "client", profile)
-    provider = keys.oauth.provider
+    provider = keys.provider
     provider.people = dict(provider.people, browser=("browser-sub", "browser@example.invalid"),
                            lost=("lost-sub","lost@example.invalid"))
-    with gateway(root, profile, port, Observe) as web:
-        provider.origin = web.origin
+    with gateway(root, profile, port, Observe, web_port=keys.web_port, consent=keys.consent) as web:
+        assert provider.origin == web.origin
         web.traffic, web.fault, web.unexpected = [], (None, None), None
         web.arrived, web.release = Event(), Event()
         with dev["tab"](chrome, root/"identity-browser", web.origin + "/ja", commands=True) as (ev, command):

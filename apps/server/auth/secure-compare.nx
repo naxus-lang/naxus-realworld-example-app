@@ -1,0 +1,2 @@
+// macOS libc. Both inputs have the exact byte count checked by the caller.
+extern "C" function timingsafe_bcmp(a: Ptr<u8>, b: CBytes, n: CSize): CInt;

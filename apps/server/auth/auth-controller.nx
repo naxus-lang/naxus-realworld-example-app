@@ -30,15 +30,17 @@ class AuthController {
 
   @Get("/check-session")
   session(req: HttpRequest) {
-    if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
-    let record = this.store.find(Http.cookie("access"), Http.cookie("refresh"));
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
+    let record = this.store.find(this.cookies.accessReference(), this.cookies.refreshDigest());
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") {
+      if (this.cookies.ensureBrowser() == false) { return this.unavailable(); }
       let anonymous = new AnonymousSessionDto { authenticated: false };
       return Http.json(anonymous);
     }
     let user = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.unavailable(); }
+    if (this.cookies.ensureBrowser() == false) { return this.unavailable(); }
     let result = new SessionDto {
       authenticated: true, user: new SessionUserDto {
         username: user.username, email: user.email, bio: user.bio, image: user.image
@@ -49,6 +51,8 @@ class AuthController {
 
   @Get("/login/google")
   startGoogle(req: HttpRequest) {
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
+    if (this.cookies.ready() == false) { return this.unavailable(); }
     let binding = this.google.start();
     if (binding == "") { return this.unavailable(); }
     Http.setCookie("login-state", binding, this.cookies.options("/api/auth", 300));
@@ -57,10 +61,7 @@ class AuthController {
 
   @Get("/callback")
   callback(req: HttpRequest) {
-    if (this.google.legacy()) {
-      if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
-      return this.bridgeCallback(req);
-    }
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
     Http.clearCookie("login-state", this.cookies.options("/api/auth", 300));
     if (this.google.validQuery(req.query) == false) { return Http.redirect("/login?error=invalid_token"); }
     let query = Http.queryValues(req.query);
@@ -83,27 +84,23 @@ class AuthController {
     let identity = this.google.exchange(code, saved);
     if (identity == "missing") { return Http.redirect("/login?error=no_id_token"); }
     if (identity == "") { return Http.redirect("/login?error=invalid_token"); }
-    let choice = this.store.googleAccount(identity);
-    if (choice == "existing") { return Http.redirect("/"); }
-    if (choice == "pending") { return Http.redirect("/register"); }
-    return this.unavailable();
-  }
-
-  // Compatibility for the authenticated legacy adapter until #68.
-  bridgeCallback(req: HttpRequest): HttpResponse {
-    let sub = req.headers.get("x-provider-sub");
-    if (sub == null) { return Http.redirect("/login?error=invalid_token"); }
-    let digest = Http.cookie("new-digest");
-    if (digest == "") { return this.unavailable(); }
-    let record = this.store.login(digest, sub, Http.cookie("access"), Http.cookie("refresh"));
+    // IdentityTokens validated both visible ASCII fields. The only space
+    // separates the provider subject and email. No request headers participate.
+    let at = this.cookies.split(identity);
+    if (at < 1) { return Http.redirect("/login?error=invalid_token"); }
+    let sub = identity.substring(0, at);
+    let email = identity.substring(at + 1, identity.length());
+    let fresh = this.cookies.prepare();
+    if (fresh.digest == "") { return this.unavailable(); }
+    let record = this.store.login(fresh.digest, sub, this.cookies.accessReference(), this.cookies.refreshDigest());
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") {
-      this.cookies.beginRegistration();
+      if (this.cookies.beginRegistration(sub, email, fresh.browser) == false) { return this.unavailable(); }
       return Http.redirect("/register");
     }
     let user = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-    this.cookies.issue(user.sid, user.id);
+    if (this.cookies.issue(user.sid, user.id, fresh) == false) { return this.unavailable(); }
     return Http.redirect("/");
   }
 
@@ -116,14 +113,19 @@ class AuthController {
 
   @Get("/me")
   me(req: HttpRequest) {
-    if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
-    let access = Http.cookie("access");
-    let record = this.store.find(access, Http.cookie("refresh"));
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
+    let access = this.cookies.accessReference();
+    let record = this.store.find(access, this.cookies.refreshDigest());
     if (record == "unknown") { return this.unavailable(); }
     if (record == "") { return this.failure(401.0, this.codes.unauthorized(), this.codes.unauthorized()); }
     let member = Json.decodeInput<Member>(record, "");
     if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-    if (access != member.sid + "." + member.id) { this.cookies.issueAccess(member.sid, member.id); }
+    if (access != member.sid + "." + member.id) {
+      if (this.cookies.issueAccess(member.sid, member.id) == false) { return this.unavailable(); }
+    }
+    if (access == member.sid + "." + member.id) {
+      if (this.cookies.ensureBrowser() == false) { return this.unavailable(); }
+    }
     let user = new CurrentUserDto { id: member.id, username: member.username };
     return Http.json(user);
   }
@@ -139,6 +141,7 @@ class AuthController {
   }
 
   changeSession(req: HttpRequest, renew: boolean): HttpResponse {
+    if (this.cookies.unique(req) == false) { return Http.badRequest(""); }
     if (102400 < Http.byteLength(req.body)) { return this.failure(413.0, "", "Payload too large"); }
     if (req.body != "") {
       if (Http.isJson(req) == false) { return this.failure(415.0, "", "Expected application/json"); }
@@ -150,24 +153,25 @@ class AuthController {
 
     if (renew) {
       // Explicit renewal always checks refresh, even with a valid access cookie.
-      if (Http.cookie("refresh") == "") {
+      let digest = this.cookies.refreshDigest();
+      if (digest == "") {
         return this.failure(401.0, "", "No refresh token provided");
       }
-      let record = this.store.find("", Http.cookie("refresh"));
+      let record = this.store.find("", digest);
       if (record == "unknown") { return this.unavailable(); }
       if (record == "") {
-        this.cookies.clear();
+        if (this.cookies.clear() == false) { return this.unavailable(); }
         return this.failure(401.0, "", "Invalid or expired refresh token");
       }
       let user = Json.decodeInput<Member>(record, "");
       if (Json.peekDecodeOk() == false) { return this.unavailable(); }
-      this.cookies.issueAccess(user.sid, user.id);
+      if (this.cookies.issueAccess(user.sid, user.id) == false) { return this.unavailable(); }
       let updated = new RefreshDto { success: true };
       return Http.json(updated);
     }
-    let outcome = this.store.revoke(Http.cookie("access"), Http.cookie("refresh"));
+    let outcome = this.store.revoke(this.cookies.accessReference(), this.cookies.refreshDigest());
     if (outcome != "ok") { return this.unavailable(); }
-    this.cookies.clear();
+    if (this.cookies.clear() == false) { return this.unavailable(); }
     let result = new LogoutDto { success: true };
     return Http.json(result);
   }

@@ -26,7 +26,6 @@ class DropResult(Gateway):
 def lost_results(root, profile, api, keys, sql):
     seed(sql)
     with gateway(root, profile, api, DropResult) as web:
-        keys.oauth.provider.origin = web.origin
         web.observed = []
         c = Client(web.server_port).login("peer")
         for i, (method, path, payload, code, _) in enumerate(OPERATIONS):
@@ -82,14 +81,14 @@ def cut_comments(root, profile, db, env, keys):
             service = Path(tmp)/"cut.conf"
             service.write_text(settings.replace("[realworld_writer]\nhost="+str(folder),
                                                 "[realworld_writer]\nhost="+tmp))
-            with authenticated(root,profile,dict(env,PGSERVICEFILE=str(service)),keys) as (api,_), ThreadPoolExecutor(1) as pool:
+            with authenticated(root,profile,dict(env,PGSERVICEFILE=str(service)),keys) as api, ThreadPoolExecutor(1) as pool:
                 client = Client(api).login()
                 worker = pool.submit(drop, listener, str(folder/name), after)
                 send(client, 503, "POST", COMMENTS, TEXT, key, error="RESULT_UNKNOWN")
                 worker.result()
         subprocess.run(["pg_ctl","-D",folder/"data","-w","-m","fast","-l",folder/"server.log","restart"],
                        env=env, check=True, stdout=subprocess.DEVNULL)
-        with authenticated(root,profile,env,keys) as (api,_):
+        with authenticated(root,profile,env,keys) as api:
             c = ClientAt(api, client)
             query = f''' FROM {TICKET} WHERE "requestKey"='{key}' '''
             assert int(db.sql("SELECT count(*)"+query)) == int(after)

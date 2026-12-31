@@ -1,0 +1,8 @@
+// Presence probe for creation with explicit null. A string in tagList
+// never qualifies. Actual arrays go through CreateArticleRequest.
+struct NullTagsInput {
+  title?: string;
+  description?: string;
+  body?: string;
+  tagList?: string;
+}
