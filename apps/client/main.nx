@@ -1,3 +1,5 @@
+import { Startup } from "./startup.nx";
+import { Pages } from "./pages.nx";
 import { WebApplication } from "@naxus/app";
 import { WebServer } from "@naxus/web";
 import { AppComponent } from "./app-component.nx";
@@ -5,9 +7,9 @@ import { AppRoutes } from "./app-routes.nx";
 
 @WebApplication({ root: AppComponent, routes: AppRoutes })
 class App {
-  constructor(private web: WebServer) {}
+  constructor(private web: WebServer, private startup: Startup, private pages: Pages) {}
 
   run() {
-    return this.web.listen(8080);
+    return this.web.listen(8080, this.pages, this.startup);
   }
 }

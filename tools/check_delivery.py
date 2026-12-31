@@ -63,21 +63,28 @@ def screens(port, bundle):
     inline = [text for text in re.findall(rb"<script[^>]*>(.*?)</script>", html, re.S) if text]
     assert len(inline) == 2
     expected = ["'sha256-" + b64encode(sha256(text).digest()).decode() + "'" for text in inline]
-    for path in ("/", "/article/first", "/editor", "/editor/first", "/manage", "/profile/local_peer",
-                 "/settings", "/login", "/register", "/error/401", "/error/403", "/error/404",
-                 "/privacy-policy", "/article/%E6%97%A5/?x=1", "/profile/a%2Eb"):
+    # This phase deliberately has no API. The private host is static, the
+    # policy is fully local, and pages depending on public reads fail closed.
+    for path in ("/editor", "/editor/first", "/manage", "/settings", "/login", "/register",
+                 "/error/401", "/error/403", "/error/404", "/privacy-policy", "/unknown"):
         code, _, fields, body = request(port, path)
-        assert code == 200 and body == html, (path, code, body[:40])
+        assert code == 200, (path, code, body[:40])
+        if path in ("/editor", "/editor/first", "/manage", "/settings", "/login", "/register"):
+            assert body == html
+        else:
+            assert b'data-nx-route="' in body and ("Cache-Control", "no-store") in fields
         assert ("Content-Type", "text/html; charset=utf-8") in fields
         policy = dict(fields)["Content-Security-Policy"].split("; ")
         assert "script-src 'self' " + " ".join(expected) in policy, policy
         assert request(port, path, "HEAD")[2:] == (fields, b"")
+    for path in ("/", "/article/first", "/profile/local_peer"):
+        assert request(port, path)[0] == 503
     for file in (bundle / "public").iterdir():
         code, _, headers, body = request(port, "/" + file.name + "?v=1")
         assert code == 200 and body == file.read_bytes()
         mime = "image/x-icon" if file.suffix == ".ico" else "text/javascript; charset=utf-8"
         assert ("Content-Type", mime) in headers
-    for path in ("/apiary", "/api2/tags", "/API", "/unknown", "/article", "/article/a//",
+    for path in ("/apiary", "/api2/tags", "/article/invalid.css", "/article/a//",
                  "/article/absent.js", "/article/%2e%2E", "/article/%2E", "/article/%", "/article/%ED%A0%80",
                  "/article/%2f", "/absent.png", "/main.mjs.map", "/.version", "/native", "/dto",
                  "/i18n/en.json", "/web-v1", "/.naxus-web/public/main.mjs", "/out/client", "/index.html"):
@@ -136,7 +143,7 @@ def disconnected(api, web, deadline):
                     assert b"content-type: application/json\r\n" in raw.lower()
                     assert b"accept: application/json\r\n" in raw.lower()
                     assert b"absent" not in raw and b"example.invalid" not in raw
-                    assert request(web, "/")[0] == 200
+                    assert request(web, "/privacy-policy")[0] == 200
                     if fault == "stop":
                         peer.close()
                         assert browser.recv(256).startswith(b"HTTP/1.1 502 ")

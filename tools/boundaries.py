@@ -54,7 +54,8 @@ SDK = {
         "@naxus/router/router": "Router",
         "@naxus/router/routes": "Routes",
         "@naxus/app": "WebApplication",
-        "@naxus/web": "WebServer",
+        "@naxus/web": ("WebServer", "WebDocument", "WebDelivery"),
+        "@naxus/router/render-mode": "RenderMode",
         "@naxus/browser/session-storage": "SessionStorage",
         "@naxus/browser/http-client": "HttpClient",
     },
@@ -170,6 +171,14 @@ def check(root: Path):
         for path in base.rglob("*.nx"):
             allowed = AUTH_IMPORTS.get(path.relative_to(base).as_posix(), {}) if member == "server" else {}
             for name, source in imports(path):
+                if member == "client":
+                    native = {
+                        "initial/page-data.nx": {("@naxus/public-get", "PublicGet")},
+                        "pages.nx": {("@naxus/http", "HttpResponse"), ("@naxus/ssr/server-renderer", "ServerRenderer")},
+                        "feed.nx": {("@naxus/ssr/server-views", "ServerViews")},
+                    }
+                    if (source, name) in native.get(path.relative_to(base).as_posix(), set()):
+                        continue
                 if source.startswith(("./", "../")) and (path.parent / source).resolve().is_relative_to(base):
                     continue
                 if (name, source) == ("Module", "@naxus/app") and path in declarations:

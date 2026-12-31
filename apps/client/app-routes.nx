@@ -1,3 +1,4 @@
+import { RenderMode } from "@naxus/router/render-mode";
 import { Routes } from "@naxus/router/routes";
 import { HomeComponent } from "./home-component.nx";
 import { ArticleComponent } from "./pages/article-component.nx";
@@ -17,19 +18,19 @@ import { UsernameParams } from "./pages/username-params.nx";
 
 @Routes({
   pages: [
-    { path: "/", component: HomeComponent },
-    { path: "/article/:slug", component: ArticleComponent, params: SlugParams },
+    { path: "/", render: RenderMode.Server, component: HomeComponent },
+    { path: "/article/:slug", render: RenderMode.Server, component: ArticleComponent, params: SlugParams },
     { path: "/editor", component: EditorComponent },
     { path: "/editor/:slug", component: UpdateComponent, params: SlugParams },
     { path: "/manage", component: ManageComponent },
-    { path: "/profile/:username", component: ProfileComponent, params: UsernameParams },
+    { path: "/profile/:username", render: RenderMode.Server, component: ProfileComponent, params: UsernameParams },
     { path: "/settings", component: SettingsComponent },
     { path: "/login", component: LoginComponent },
     { path: "/register", component: RegisterComponent },
-    { path: "/error/401", component: UnauthorizedComponent },
-    { path: "/error/403", component: ForbiddenComponent },
-    { path: "/error/404", component: MissingComponent },
-    { path: "/privacy-policy", component: PrivacyComponent }
+    { path: "/error/401", render: RenderMode.Server, component: UnauthorizedComponent },
+    { path: "/error/403", render: RenderMode.Server, component: ForbiddenComponent },
+    { path: "/error/404", render: RenderMode.Server, component: MissingComponent },
+    { path: "/privacy-policy", render: RenderMode.Server, component: PrivacyComponent }
   ]
 })
 class AppRoutes {}

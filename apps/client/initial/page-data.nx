@@ -1,0 +1,44 @@
+import { PublicGet } from '@naxus/public-get';
+
+class PageData {
+  read(target: string): string {
+    let reads = new PublicGet {};
+    let reply = reads.get(target);
+    if (reply.error == "") {
+      if (reply.status != 200) { return ""; }
+      return reply.body;
+    }
+    return "";
+  }
+
+  // Rebuild the public query from the same five keys as PublicReads.
+  parameter(raw: string, key: string): string {
+    let source = "&" + raw + "&";
+    let marker = "&" + key + "=";
+    let at = source.indexOf(marker);
+    if (at < 0) { return ""; }
+    let tail = source.substring(at + marker.length(), source.length());
+    if (tail.contains(marker)) { return ""; }
+    return tail.substring(0, tail.indexOf("&"));
+  }
+
+  append(target: string, key: string, value: string): string {
+    if (value == "") { return target; }
+    let separator = "?";
+    if (target.contains("?")) { separator = "&"; }
+    return target + separator + key + "=" + value;
+  }
+
+  page(target: string, query: string): string {
+    let url = this.append(target, "offset", this.parameter(query, "offset"));
+    return this.append(url, "limit", this.parameter(query, "limit"));
+  }
+
+  // The fallback screen may receive more segments than a dynamic route.
+  parameterPath(path: string, base: string): boolean {
+    if (path.startsWith(base) == false) { return false; }
+    if (path.length() == base.length()) { return false; }
+    return path.substring(base.length(), path.length()).contains("/") == false;
+  }
+
+}

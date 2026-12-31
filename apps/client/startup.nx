@@ -1,0 +1,16 @@
+import { WebDelivery } from "@naxus/web";
+import { PublicReads } from "./initial/public-reads.nx";
+
+class Startup {
+  constructor(private delivery: WebDelivery, private reads: PublicReads) {}
+
+  resolve(fallback: int): int {
+    let port = this.delivery.resolve(fallback);
+    if (port == 0) { return 0; }
+    if (this.delivery.pages("ja en", true) == false) { return 0; }
+    let api = this.delivery.apiPort();
+    if (api > 0) { if (this.reads.loopback(api) == false) { return 0; } }
+    return port;
+  }
+
+}

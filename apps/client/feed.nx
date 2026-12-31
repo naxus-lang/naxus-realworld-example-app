@@ -1,0 +1,163 @@
+import { VersionedArticleDto } from "contracts/versioned-article-dto";
+import { ProfileData } from "./pages/profile-data.nx";
+import { ThreadData } from "./comments/thread-data.nx";
+import { CommentRow } from "./comments/comment-row.nx";
+import { PageData } from "./initial/page-data.nx";
+import { MultipleArticlesDto } from "contracts/multiple-articles-dto";
+import { TagsDto } from "contracts/tags-dto";
+import { ServerViews } from "@naxus/ssr/server-views";
+import { ArticleRow } from "./articles/article-row.nx";
+import { IssueRow } from "./articles/issue-row.nx";
+import { TagRow } from "./tags/tag-row.nx";
+
+class Feed {
+  constructor(private data: PageData, private views: ServerViews) {}
+
+  text(value: string): string {
+    if (value == null) { return ""; }
+    return value;
+  }
+
+  anonymous(page: MultipleArticlesDto): boolean {
+    for (let i = 0; i < page.articles.length(); i = i + 1) {
+      if (page.articles[i].favorited) { return false; }
+      if (page.articles[i].author.following) { return false; }
+    }
+    return true;
+  }
+
+  rows(page: MultipleArticlesDto): List<ArticleRow> {
+    let articles = new List<ArticleRow> {};
+    for (let i = 0; i < page.articles.length(); i = i + 1) {
+      let article = page.articles[i];
+      let tags = "";
+      for (let j = 0; j < article.tagList.length(); j = j + 1) {
+        if (j > 0) { tags = tags + " · "; }
+        tags = tags + article.tagList[j];
+      }
+      articles.add(new ArticleRow { slug: article.slug, title: article.title, summary: this.text(article.description),
+        author: article.author.username, created: article.createdAt, selected: false, favorites: article.favoritesCount, tags: tags });
+    }
+    return articles;
+  }
+
+  home(query: string, catalog: string, prefix: string, replies: List<string>): string {
+    let target = "/api/articles";
+    let tag = this.data.parameter(query, "tag");
+    let writer = this.data.parameter(query, "author");
+    let liked = this.data.parameter(query, "favorited");
+    target = this.data.append(target, "tag", tag);
+    target = this.data.append(target, "author", writer);
+    target = this.data.append(target, "favorited", liked);
+    target = this.data.page(target, query);
+    let pageRaw = this.data.read(target);
+    if (pageRaw == "") { return ""; }
+    let page = Json.decode<MultipleArticlesDto>(pageRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    if (this.anonymous(page) == false) { return ""; }
+    replies.add(target);
+    replies.add(Json.encode(page));
+    let articles = this.rows(page);
+    let labelsUrl = "/api/tags";
+    let labelsRaw = this.data.read(labelsUrl);
+    if (labelsRaw == "") { return ""; }
+    let labels = Json.decode<TagsDto>(labelsRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    replies.add(labelsUrl);
+    replies.add(Json.encode(labels));
+    let topics = new List<TagRow> {};
+    for (let k = 0; k < labels.tags.length(); k = k + 1) {
+      topics.add(new TagRow { position: k + 1, label: labels.tags[k] });
+    }
+    let issues = new List<IssueRow> {};
+    let count = page.articlesCount;
+    return this.views.localizedPage0(catalog, prefix, "", 0, false, "", "", true,
+      "", "", "all", tag, writer, liked, this.data.parameter(query, "offset"), this.data.parameter(query, "limit"), 0, false, "", issues, count, "",
+      articles, true, 0, 20, count > 20, "", topics, 0,
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  article(slug: string, catalog: string, prefix: string, replies: List<string>): string {
+    let url = "/api/articles/" + slug;
+    let resultRaw = this.data.read(url);
+    if (resultRaw == "") { return ""; }
+    let result = Json.decode<VersionedArticleDto>(resultRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    replies.add(url);
+    replies.add(Json.encode(result));
+    let article = result.article;
+    if (article.favorited) { return ""; }
+    if (article.author.following) { return ""; }
+    if (article.slug != slug) { return ""; }
+    let threadUrl = url + "/comments";
+    let threadRaw = this.data.read(threadUrl);
+    if (threadRaw == "") { return ""; }
+    let thread = Json.decode<ThreadData>(threadRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    replies.add(threadUrl);
+    replies.add(Json.encode(thread));
+    let articles = new List<ArticleRow> {};
+    let comments = new List<CommentRow> {};
+    for (let k = 0; k < thread.comments.length(); k = k + 1) {
+      let item = thread.comments[k];
+      if (item.author.following) { return ""; }
+      comments.add(new CommentRow { id: item.id, text: item.body, author: item.author.username, created: item.createdAt });
+    }
+    let labels = "";
+    for (let i = 0; i < article.tagList.length(); i = i + 1) {
+      labels = labels + " #" + article.tagList[i];
+    }
+    let issues = new List<IssueRow> {};
+    return this.views.localizedPage1(catalog, prefix, "", 0, false, "", "", slug,
+      false, "", article.title, article.author.username, article.createdAt, article.favoritesCount,
+      this.text(article.description), labels, "", article.body, false, false, "", false,
+      "", "", "", "", "", "", "", 0, false, "", issues, 0, "", articles,
+      false, 0, 20, false, true, "", "", "", comments, "",
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  profile(name: string, query: string, catalog: string, prefix: string, replies: List<string>): string {
+    let personUrl = "/api/profiles/" + name;
+    let personRaw = this.data.read(personUrl);
+    if (personRaw == "") { return ""; }
+    let person = Json.decode<ProfileData>(personRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    replies.add(personUrl);
+    replies.add(Json.encode(person));
+    if (person.profile.following) { return ""; }
+    if (person.profile.username != name) { return ""; }
+    let tab = "posts";
+    let target = "/api/articles?author=" + name;
+    if (this.data.parameter(query, "tab") == "favorites") {
+      tab = "favorites";
+      target = "/api/articles?favorited=" + name;
+    }
+    let pageUrl = this.data.page(target, query);
+    let pageRaw = this.data.read(pageUrl);
+    if (pageRaw == "") { return ""; }
+    let page = Json.decode<MultipleArticlesDto>(pageRaw);
+    if (Json.peekDecodeOk() == false) { return ""; }
+    if (this.anonymous(page) == false) { return ""; }
+    replies.add(pageUrl);
+    replies.add(Json.encode(page));
+    let comments = new List<CommentRow> {};
+    let articles = this.rows(page);
+    let count = page.articlesCount;
+    let issues = new List<IssueRow> {};
+    return this.views.localizedPage5(catalog, prefix, "", 0, false, "", "", name,
+      false, "", name, name, "", 0, "", "", this.text(person.profile.image), this.text(person.profile.bio), false, false, "", false,
+      "", tab, "", name, "", this.data.parameter(query, "offset"), this.data.parameter(query, "limit"), 0, false, "", issues, count, "", articles,
+      true, 0, 20, count > 20, true, "", "", "", comments, "",
+      false, "", true, "", 0, "", "", 0, "", 0);
+  }
+
+  screen(path: string, query: string, catalog: string, prefix: string, replies: List<string>): string {
+    if (path == "/") { return this.home(query, catalog, prefix, replies); }
+    if (this.data.parameterPath(path, "/article/")) { return this.article(path.substring(9, path.length()), catalog, prefix, replies); }
+    if (this.data.parameterPath(path, "/profile/")) { return this.profile(path.substring(9, path.length()), query, catalog, prefix, replies); }
+    if (path == "/error/401") { return this.views.localizedPage9(catalog, prefix, false, "", true, "", 0, "", "", 0, "", 0); }
+    if (path == "/error/403") { return this.views.localizedPage10(catalog, prefix, false, "", true, "", 0, "", "", 0, "", 0); }
+    if (path == "/privacy-policy") { return this.views.localizedPage12(catalog, prefix, false, "", true, "", 0, "", "", 0, "", 0); }
+    return this.views.localizedPage11(catalog, prefix, false, "", true, "", 0, "", "", 0, "", 0);
+  }
+}

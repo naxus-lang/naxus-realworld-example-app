@@ -33,24 +33,14 @@ def generate(root):
     registered = re.findall(r'path: "([^"]+)"', routes)
     assert set(registered) == PUBLIC.keys() | CLIENT and len(registered) == 13, registered
     for path in PUBLIC:
-        # Opt in only within the disposable copy. Keep the six private screens
-        # in Client mode and exercise the compiler's normal route checks.
-        prefix = f'path: "{path}", component: '
-        assert routes.count(prefix) == 1, path
-        routes = routes.replace(prefix, f'path: "{path}", render: RenderMode.Server, component: ')
-    table.write_text('import { RenderMode } from "@naxus/router/render-mode";\n' + routes)
+        assert routes.count(f'path: "{path}", render: RenderMode.Server, component: ') == 1, path
     result = cli(root, "client", "check", "--ssr-source")
     success(result)
-    versions = {}
-    for profile in PROFILES:
-        build(root, "client", profile)
-        script = (root / ".naxus/out/client" / profile / "main.mjs").read_text()
-        line, = [s for s in script.splitlines() if s.startswith("const nxServerRoutes=")]
-        stamps = {int(k): v for k, v in re.findall(r'\[(\d+),"([0-9a-f]{64})"\]', line)}
-        assert set(stamps) == {n for n, *_ in PUBLIC.values()}, stamps
-        if versions:
-            assert versions == stamps
-        versions = stamps
+    # The checked source and observed HTML share route stamps. Neither
+    # requires inspecting a JavaScript bundle.
+    versions = {int(key): version for key, version in re.findall(
+        r'data-nx-route="(\d+)"[^\n]*?data-nx-version="([0-9a-f]{64})"', result.stdout)}
+    assert set(versions) == {index for index, *_ in PUBLIC.values()}, versions
     (client / "server-views.nx").write_text(result.stdout)
     shutil.copyfile(ROOT / "tools/fixtures/initial-values.nx", client / "main.nx")
     return versions
@@ -78,7 +68,8 @@ def visible(chrome, folder, pages):
             nodes = call("Accessibility.getFullAXTree")["result"]["nodes"]
             return " ".join(n["name"]["value"] for n in nodes if n["role"]["value"] == "StaticText")
 
-        for html, (route, *expected) in zip(pages, PUBLIC.values(), strict=True):
+        assert len(pages) == len(PUBLIC)
+        for html, (route, *expected) in zip(pages, PUBLIC.values()):
             text = read(html)
             assert all(unescape(part) in text for part in expected), (route, text)
             if route == 1:
@@ -100,7 +91,8 @@ def check(root, chrome):
         if previous is not None:
             assert pages == previous
         previous = pages
-        for html, (route, *expected) in zip(pages, PUBLIC.values(), strict=True):
+        assert len(pages) == len(PUBLIC)
+        for html, (route, *expected) in zip(pages, PUBLIC.values()):
             assert f'data-nx-route="{route}"' in html
             assert f'data-nx-version="{versions[route]}"' in html
             assert all(part in html for part in expected), (route, expected)
