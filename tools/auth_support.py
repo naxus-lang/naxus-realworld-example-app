@@ -1,33 +1,35 @@
 """Isolated issuer, disposable signing keys and an HTTP client for local checks."""
 from contextlib import contextmanager
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPSConnection
 from http.cookies import SimpleCookie
-from http.server import BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import secrets
-import sys
+from pathlib import Path
+import runpy
+import ssl
+from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
-
-from check_workspace import ROOT
+from article_db import COMPILER
 from tags_server import native
+from session_fixture import FixtureKeys, FLOW, XSRF, challenge, keypair
 
-sys.path.insert(0, str(ROOT / "apps/server"))
-from identity.credentials import Credentials, FLOW, XSRF
-from identity.gateway import LOGIN, CALLBACK, PrivateServer, serve
-from identity.oidc import challenge, request_json
+LOGIN = "/api/auth/login/google"
+CALLBACK = "/api/auth/callback"
+_issuers = {}
 
 
-def keypair():
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+class PrivateServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # Never log URLs, cookies or exception text.
+        pass
 
 
 class Provider:
-    secure = False
     client_id = "local-client"
     issuers = ("https://issuer.example.invalid",)
     people = {"writer": ("local-subject-01", "writer@example.invalid"),
@@ -42,12 +44,8 @@ class Provider:
         self.lock = Lock()
         self.fault = ""
         self.exchanges = 0
-
-    def exchange(self, fields):
-        return request_json(HTTPConnection("127.0.0.1", self.port, timeout=5), "/token", fields)
-
-    def keys(self):
-        return request_json(HTTPConnection("127.0.0.1", self.port, timeout=5), "/jwks")
+        self.requests = []
+        self.people = dict(self.people)
 
     def authorize(self, params, who):
         if (params.get("client_id") != self.client_id or params.get("redirect_uri") != self.origin + CALLBACK
@@ -99,6 +97,7 @@ class Issuer(BaseHTTPRequestHandler):
         provider = self.server.provider
         path, _, query = self.path.partition("?")
         if path == "/jwks":
+            provider.requests.append(("GET", path))
             key = jwt.algorithms.RSAAlgorithm.to_jwk(provider.key.public_key(), as_dict=True)
             self.send(json.dumps({"keys": [dict(key, kid="local", alg="RS256", use="sig")]}).encode())
             return
@@ -108,6 +107,7 @@ class Issuer(BaseHTTPRequestHandler):
         user = params.pop("who", None)
         if user:
             self.send_response(302)
+            self.send_header("Content-Length", "0")
             self.send_header("Location", provider.authorize(params, user))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -121,35 +121,99 @@ class Issuer(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/token":
             return self.send_error(404)
+        self.server.provider.requests.append(("POST", self.path))
         fields = dict(parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
         self.send(json.dumps(self.server.provider.redeem(fields)).encode())
 
 
+class LocalConsent(Issuer):
+    # The historical HTTP UI runs on 127.0.0.1. Use a distinct localhost
+    # origin for the disposable consent screen, with no token or key routes.
+    def do_GET(self):
+        if self.path.partition("?")[0] != "/authorize":
+            return self.send_error(404)
+        return super().do_GET()
+
+    def do_POST(self):
+        self.send_error(405)
+
+
+class TlsIssuer(Issuer):
+    protocol_version = "HTTP/1.1"
+
+    def send(self, body, mime="application/json"):
+        if mime != "application/json":
+            return super().send(body, mime)
+        data = json.loads(body)
+        fault = self.server.provider.fault
+        if self.path == "/jwks":
+            if fault == "ambiguous":
+                data["keys"].append(data["keys"][0])
+            if fault == "usage":
+                data["keys"][0]["use"] = "enc"
+            if fault == "algorithm":
+                data["keys"][0]["alg"] = "RS512"
+        encoded = json.dumps(data, indent=2).encode()
+        if self.path == "/token" and fault == "duplicate":
+            encoded = b'{"id_token":"", ' + encoded[1:]
+        super().send(b" \r\n" + encoded + b"\n", mime)
+
+
 @contextmanager
-def issuer():
-    provider = Provider()
-    with PrivateServer(("127.0.0.1", 0), Issuer) as server:
-        server.provider = provider
-        provider.port = server.server_port
-        # Use a different host so the browser never sends app cookies to the issuer.
-        provider.authorization = f"http://localhost:{server.server_port}/authorize"
-        keys = Credentials(provider, keypair(), secrets.token_bytes(32))
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+def local_tls(certs):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(certs / "chain.pem", certs / "server.key")
+    with PrivateServer(("127.0.0.1", 0), TlsIssuer) as httpd:
+        httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
+        host = f"https://localhost:{httpd.server_port}"
+        provider = Provider()
+        provider.issuer = host
+        provider.issuers = (host,)
+        provider.origin = "https://app.example.invalid"
+        provider.port = httpd.server_port
+        httpd.provider = provider
+        thread = Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
         try:
-            yield keys
+            yield httpd.server_port, provider
         finally:
-            server.shutdown()
+            httpd.shutdown()
             thread.join()
 
 
 @contextmanager
+def issuer(*, browser=False):
+    with TemporaryDirectory() as directory:
+        certs = Path(directory)
+        runpy.run_path(str(COMPILER / "scripts/bootstrap/http-tls.py"))["certificates"](certs)
+        with local_tls(certs) as (port, provider):
+            _issuers[port] = ssl.create_default_context(cafile=str(certs / "root.pem"))
+            try:
+                keys = FixtureKeys(provider, certs)
+                if not browser:
+                    yield keys
+                    return
+                keys.local_browser()
+                with PrivateServer(("127.0.0.1", 0), LocalConsent) as consent:
+                    consent.provider = provider
+                    keys.consent = (f"https://localhost:{port}/authorize?",
+                                    f"http://localhost:{consent.server_port}/authorize?")
+                    thread = Thread(target=consent.serve_forever)
+                    thread.start()
+                    try:
+                        yield keys
+                    finally:
+                        consent.shutdown()
+                        thread.join()
+            finally:
+                del _issuers[port]
+
+
+@contextmanager
 def authenticated(root, profile, env, keys):
-    bridge = secrets.token_hex(32)
-    with native(root, profile, dict(env, REALWORLD_BRIDGE=bridge)) as port, serve(port, bridge, keys) as api:
-        if not hasattr(keys.oauth.provider, "origin"):
-            keys.oauth.provider.origin = f"http://127.0.0.1:{api}"
-        yield api, port
+    # Only the API receives the DB service file and ephemeral issuer settings.
+    with native(root, profile, keys.install(root, env)) as port:
+        yield port
 
 
 def call(port, method, path, headers=None, body=None):
@@ -200,10 +264,15 @@ class Client:
 
     def start(self, who):
         url = urlsplit(self.request(LOGIN, 302))
-        assert url.hostname == "localhost"
-        status, headers, _ = call(url.port, "GET", url.path + "?" + url.query + "&who=" + who)
-        assert status == 302
-        result = urlsplit(dict(headers)["Location"])
+        assert url.scheme == "https" and url.hostname == "localhost" and url.path == "/authorize"
+        conn = HTTPSConnection("localhost", url.port, timeout=8, context=_issuers[url.port])
+        try:
+            conn.request("GET", url.path + "?" + url.query + "&who=" + who)
+            response = conn.getresponse()
+            assert response.status == 302
+            result = urlsplit(response.getheader("Location"))
+        finally:
+            conn.close()
         return result.path + "?" + result.query
 
     def login(self, who="writer", target="/"):

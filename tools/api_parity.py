@@ -130,7 +130,7 @@ def contracts(port, keys, sql):
     request(256, writer, 401, "PUT", SETTINGS, {"user": {"bio": "refused"}}, error="UNAUTHORIZED")
     assert sql('SELECT bio FROM realworld."User" WHERE id=1') == "profile update"
 
-    provider = keys.oauth.provider
+    provider = keys.provider
     provider.people = provider.people.copy()
     for index, (line, name) in enumerate([(111, "validuser123"), (123, "abc"), (135, "user_name_123")]):
         who = f"register{index}"

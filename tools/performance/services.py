@@ -18,8 +18,7 @@ import time
 
 from prepare import APP, HERE, adapt, naxus, workspace
 from article_db import database, SEED
-from auth_support import Client, call, issuer, keypair
-from identity.gateway import PrivateServer, serve
+from auth_support import Client, PrivateServer, call, issuer, keypair
 from cryptography.hazmat.primitives import serialization as pem
 from tags_server import Gateway, gateway
 
@@ -175,6 +174,8 @@ def stacks(fixed):
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
             workspace(root)
+            keys = enter(issuer())
+            settings = keys.install(root, {})
             naxus(root)
             out = root / ".naxus/out/client/release"
             (out / "main.mjs").write_bytes((out / "ja/main.mjs").read_bytes())
@@ -182,9 +183,8 @@ def stacks(fixed):
         assert db.sql("show listen_addresses") == "" and env["PGHOST"].startswith("/")
         db.sql(SEED_ROWS)
         sql = reference_db(db, fixed)
-        bridge = secrets.token_hex(32)
         native = sp.Popen([root / ".naxus/out/server/release/server", "--port", str(port)], cwd=root,
-                          env=dict(env, REALWORLD_BRIDGE=bridge), stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+                          env=dict(env, **settings), stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         stack.callback(native.wait, timeout=10)
         stack.callback(native.terminate)
         for _ in range(200):
@@ -196,14 +196,12 @@ def stacks(fixed):
                 time.sleep(.025)
         else:
             raise TimeoutError("Native did not listen on the reserved port")
-        keys = enter(issuer())
-        api = enter(serve(port, bridge, keys))
+        api = port
         web = enter(gateway(root, "release", api, Observe))
         web.reads = []
         nx = SimpleNamespace(name="naxus", sql=db.sql, api=api, ui=web.server_port,
                              reads=web.reads, procs=[native])
         enter(deliver(nx))
-        keys.oauth.provider.origin = nx.origin
         nx.owner = Client(api).login()
         key = keypair()
         adapt(fixed)

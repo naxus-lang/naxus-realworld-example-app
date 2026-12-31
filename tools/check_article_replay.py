@@ -264,14 +264,14 @@ def workers(root, compiler, count):
 
 
 def run(profile, count, args):
-    with TemporaryDirectory() as tmp, database(args.compiler) as (db, env), issuer() as keys, ExitStack() as clients:
+    with TemporaryDirectory() as tmp, database(args.compiler) as (db, env), issuer(browser=not args.native_only) as keys, ExitStack() as clients:
         root = Path(tmp)
         copy_workspace(root, fixture=False)
         workers(root,args.compiler,count)
         prune = prune_tool(db.sdk, root, profile)
         print(profile, count, "workers", flush=True)
         try:
-            with authenticated(root, profile, env, keys) as (port, _):
+            with authenticated(root, profile, env, keys) as port:
                 api = Api(port)
                 exercise(api, db, prune, env)
                 races(api, db)
@@ -280,7 +280,7 @@ def run(profile, count, args):
                     page = clients.enter_context(browser(root, profile, api, db, args, keys))
                 original = api.send("POST","restart")
                 assert original[0] == 201
-            with authenticated(root, profile, env, keys) as (port, _):
+            with authenticated(root, profile, env, keys) as port:
                 assert Api(port).send("POST","restart") == original
             print("same result after server restart OK", flush=True)
             outages(root, profile, db, env, Api, page, keys)

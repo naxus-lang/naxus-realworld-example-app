@@ -1,0 +1,10 @@
+struct RegistrationClaims {
+  iss: string;
+  aud: string;
+  iat: i64;
+  exp: i64;
+  jti: string;
+  binding: string;
+  sub: string;
+  email: string;
+}

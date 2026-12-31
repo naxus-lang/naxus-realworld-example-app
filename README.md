@@ -75,7 +75,7 @@ Python 3.11 以上（tomllib）、Git、JS の Json.decodeStrict・Json.encodeFi
 
 ## ローカルで画面を起動する
 
-Python の仮想環境を有効にしてから、[認証の依存](tools/requirements.txt)を導入します。仮想環境は Workspace の外に置きます。
+Python の仮想環境を有効にしてから、[隔離試験用の依存](tools/requirements.txt)を導入します。仮想環境は Workspace の外に置きます。
 
     python3 -m pip install -r tools/requirements.txt
     python3 -B tools/tags_server.py
@@ -214,7 +214,7 @@ M27.2 の通常のアプリ本体では所有するリストを返す関数の�
 
     python3 -B tools/check_identity.py
 
-[認証試験](tools/check_identity.py)では、署名するローカル発行者、同一オリジンの認証処理、Native、専用 PostgreSQL と Chrome を使います。登録保留から登録・再ログイン、明示更新と本人照会、ログアウト、失効、同時実行、通信断を調べます。Google 用設定の試験では外向き HTTPS をローカルへ差し替えます。[契約と検証範囲](docs/auth.md)を参照してください。
+[認証試験](tools/check_identity.py)では、隔離した署名発行者と専用 PostgreSQL を使い、Native API で本人確認からセッション発行までを行います。試験用の一時コピーにだけ使い捨て鍵を設定します。通常ビルドの鍵供給は未接続です。登録保留から登録・再ログイン、明示更新と本人照会、ログアウト、失効、同時実行、通信断を調べます。Google 用設定の試験では外向き HTTPS をローカルへ差し替えます。[契約と検証範囲](docs/auth.md)を参照してください。
 
 ### 旧通信試験
 

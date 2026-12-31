@@ -27,7 +27,7 @@
 1. [SessionComponent](../apps/client/auth/session-component.nx) が check-session の結果を [SessionState](../apps/client/shell/session-state.nx) にまとめて反映します。初回待機、未確認、匿名、ログイン済みを区別します。本人照会・更新・ログアウトの完了、取消、応答喪失後には状態を読み直します。登録後は外枠へ再確認を依頼します。結果が不明な登録は再ログインで確認します。
 2. [入口の小さなスクリプト](../apps/client/index.html) はブラウザのフォーカス復帰、タブ再表示、ページキャッシュからの復元を検知し、重なったイベントを80ミリ秒でまとめて再確認を依頼します。外枠の生成前に届く初回のフォーカスは、直後の起動時照会で確認します。認証情報には触れません。バックグラウンド中の即時同期は行いません。古い照会を取り消してから次の照会を開始します。認証操作中はその操作後の照会を使います。
 3. [保護画面](../apps/client/pages/protected-component.nx) は最新の状態を待ち、/api/auth/me の id を画面の利用者として保持します。同じ名前でも id が変われば元の入力画面を閉じます。未確認時には保護画面を出さず、再確認を選べます。ログイン状態は表示の判断に使います。本人の確定と権限の検査は [署名と現在の DB セッション](auth.md) に基づきます。
-4. [編集](../apps/client/edit-article/edit-article-component.nx) は GET /api/articles/:slug/edit で所有者と版を確認します。作成・編集・削除では直前にも本人を照会し、画面の id、再送時は記録済みの id と照合します。expectedActor は追加条件です。中継と Native が各要求のセッション、権限、版、キーを検査します。[サーバー契約](server.md) を参照してください。
+4. [編集](../apps/client/edit-article/edit-article-component.nx) は GET /api/articles/:slug/edit で所有者と版を確認します。作成・編集・削除では直前にも本人を照会し、画面の id、再送時は記録済みの id と照合します。expectedActor は追加条件です。Native API が各要求のセッション、権限、版、キーを検査します。[サーバー契約](server.md) を参照してください。
 
 ## 通信中の表示、通知、破棄
 

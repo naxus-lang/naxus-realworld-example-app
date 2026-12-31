@@ -1,0 +1,14 @@
+// Disposable test process only. No production fallback or default key.
+import { Environment } from "@naxus/process/environment";
+class SessionKeys {
+  constructor(private env: Environment) {}
+  verification(): string { return this.env.value("RW_TEST_VERIFY"); }
+  signing(): string { return this.env.value("RW_TEST_SIGN"); }
+  csrf(): string { return this.env.value("RW_TEST_CSRF"); }
+  available(): boolean {
+    if (this.verification() == "") { return false; }
+    if (this.signing() == "") { return false; }
+    if (this.csrf() == "") { return false; }
+    return true;
+  }
+}

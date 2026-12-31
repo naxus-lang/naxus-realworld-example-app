@@ -1,0 +1,6 @@
+// Per-request secrets. Only the digest is passed to SessionStore.
+struct SessionMaterial {
+  browser: string;
+  refresh: string;
+  digest: string;
+}

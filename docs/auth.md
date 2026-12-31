@@ -4,20 +4,19 @@
 
 ## Native API での Google 本人確認（M32.5.1）
 
-[認可開始と交換](../apps/server/auth/google-login.nx)、[本人確認](../apps/server/auth/identity-tokens.nx)、[一時状態](../apps/server/auth/login-flows.nx)を Native API で実行できます。既存のアカウントは `/`、未登録は `/register` に分岐します。メールの一致だけでアカウントを結び付けません。この経路で行うのは分岐までです。登録保留情報の引き渡しとセッション発行は M32.5.2 の範囲です。従来の画面試験とセッションを伴う起動には、引き続き下記の中継を使います。
+[認可開始と交換](../apps/server/auth/google-login.nx)、[本人確認](../apps/server/auth/identity-tokens.nx)、[一時状態](../apps/server/auth/login-flows.nx)を Native API で実行できます。既存のアカウントは `/`、未登録は `/register` に分岐します。メールの一致だけでアカウントを結び付けません。セッションと登録保留の発行は [Native の認証コントローラー](../apps/server/auth/auth-controller.nx) が担当します。
 
-- Native の直接経路には開発 SDK と `realworld_auth` 接続を使います。API プロセスに `REALWORLD_ORIGIN`（HTTPS、ポート省略可、末尾スラッシュ・パスなし）、`REALWORLD_GOOGLE_CLIENT_ID`、`REALWORLD_GOOGLE_CLIENT_SECRET` を設定します。戻り先はその origin に `/api/auth/callback` を加えた固定 URL です。`REALWORLD_BRIDGE` を設定する従来の起動では Native の認可開始を無効にします。
+- Native の直接経路には開発 SDK と `realworld_auth` 接続を使います。API プロセスに `REALWORLD_ORIGIN`（HTTPS、ポート省略可、末尾スラッシュ・パスなし）、`REALWORLD_GOOGLE_CLIENT_ID`、`REALWORLD_GOOGLE_CLIENT_SECRET` を設定します。戻り先はその origin に `/api/auth/callback` を加えた固定 URL です。この3項目だけではセッションを発行できません。
 - `GET /api/auth/login/google` は固定の [Google エンドポイント](../apps/server/auth/google-endpoints.nx) へ 302 を返します。認可コードと state を含む URL、Cookie、フォーム、ID トークンをログに残さず、外側で HTTPS、`Cache-Control: no-store`、`Referrer-Policy: no-referrer` を維持します。
 - プロセス内のワーカーで最大2,048件を共有します。開始ブラウザに結び付けた state を5分以内に1回だけ消費し、排他を解放してから交換します。取消や交換失敗も再利用できません。満杯の間は新しい開始に 503 を返します。再起動や別個体への到着時は再ログインします。複数個体では開始からコールバックまで同一個体に振り分けるとやり直しを減らせます。
 - 鍵は確認ごとに HTTPS で取得し、該当する `kid` が一つだけの場合に RS256 を検証します。Google の2つの issuer 表記を同じ provider に対応付け、署名と claim の検査後に provider と `sub` を照合します。
 - 実 Google への接続は試験対象外です。`python3 tools/check_native_oidc.py` と `python3 tools/check_native_oidc.py --profile release` は一時ワークスペースの接続先をローカル発行者に入れ替え、開発 SDK、テスト専用 CA、使い捨て鍵、専用 PostgreSQL で確認します。入口に Python の中継を挟みません。期限試験は一時コピーで5分の定数を照合して短縮します。
 
-## 従来の中継での責務と起動
+## API と Web の境界
 
-- [認可コード処理](../apps/server/identity/oidc.py)、[署名・Cookie・CSRF](../apps/server/identity/credentials.py)、[同一オリジンの API 中継](../apps/server/identity/gateway.py)を Python 側に置きました。現行の Native のリダイレクトはローカルパスに限定されています。Google への遷移と鍵の取り扱いには既存の HTTPS、PyJWT、cryptography を使います。依存は [requirements.txt](../tools/requirements.txt) に固定しています。
-- Google 用の入口は [identity.service.google_api](../apps/server/identity/service.py) です。apps/server をモジュールの探索先に置き、HTTPS の origin（パスなし）、client_id、client_secret、RSA 秘密鍵オブジェクト（2048ビット以上）、独立の csrf_key（乱数32バイト以上）、start_native を渡します。認可の戻り先は origin に /api/auth/callback を付けた値です。受信した Host は使いません。
-- start_native は引数の起動ごとの乱数を REALWORLD_BRIDGE に設定した子を起動し、専用ポートを返し、退出時に停止するコンテキストマネージャーです。子には必要な DB サービス設定だけを追加します。google_api が返すポートへ同一オリジンの /api を中継します。外側で TLS を終端し、内部リスナーを非公開とする構成を想定しています。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーを記録しないでください。配備環境の鍵供給・TLS・監視は未構築です。
-- 中継は外部の Cookie や任意ヘッダーをそのまま転送せず、検証結果と必要な項目だけを組み立てます。[Native 側の検査](../apps/server/auth/bridge.nx)は既存の C FFI と macOS の timingsafe_bcmp を使います。DB と認可の判断は [Native](../apps/server/auth/auth-controller.nx) が担います。確定後の発行指示を中継が実際の Cookie に変換します。中継・子・同一 OS アカウントは信頼境界の内側です。
+- [JWT](../apps/server/auth/session-tokens.nx) と [Cookie・CSRF](../apps/server/auth/session-cookies.nx) は開発 SDK の暗号・HTTP 機能を使用します。認証を代行する Python サーバーや内部用 Cookie は使いません。セッションを発行するのは認証用取引の確定が確認できた場合だけです。
+- [鍵の供給](../apps/server/auth/session-keys.nx)は保管・更新方法の決定まで無効です。通常ビルドではログイン開始が503となり、セッションを発行できません。[試験準備](../tools/session_fixture.py)では一時コピーだけに専用の鍵供給を組み込み、発行者と API の鍵を分けます。Python の[依存](../tools/requirements.txt)は試験用です。
+- Web には DB 接続情報、署名鍵、CSRF 鍵を渡しません。[同一オリジン試験](../tools/session_delivery.py)では、API で開始した認可のコールバック、更新、ログアウトを Web 経由で行います。Web の転送先検査は相対パスに限るため、外部 HTTPS への認可開始の転送は未接続です。URL クエリ、Cookie、認可コード、鍵、環境変数、認証ヘッダーをログに残さないでください。
 - [認証専用接続](../apps/server/auth/session-query.nx)は realworld_auth を PgAsync.runInPool の1で開きます。記事用の realworld_writer・realworld_reader は0です。[専用 DB のロールと権限](../tools/article_db.py)で記事用の接続にはトークン列の読み取りを許可しません。試験時の移行は起動前に行います。HTTP の要求でスキーマを変更しません。
 
 ## 本人と登録
@@ -45,7 +44,7 @@ access の sub は User.publicId、sid は RefreshToken.id です。両方と関
 
 ## Cookie と CSRF
 
-全 Cookie は Domain を省略し SameSite=Lax とします。Google 用は発行・削除とも Secure です。ローカル試験の HTTP だけ Secure を外します。削除時は同じ Path で Max-Age=0 と過去の Expires を指定します。
+全 Cookie は Domain を省略し SameSite=Lax とします。発行・削除とも Secure です。従来のローカル画面用 HTTP 試験に限り一時コピーで Secure を外し、同意画面を localhost の試験専用リスナーに置きます。コード交換と公開鍵の取得はその場合も専用 CA で検証する HTTPS です。削除時は同じ Path で Max-Age=0 と過去の Expires を指定します。
 
 | Cookie | Path | 寿命 | HttpOnly |
 |---|---|---|---|
@@ -64,6 +63,6 @@ access の sub は User.publicId、sid は RefreshToken.id です。両方と関
 
 固定版では shared/decorators/current-user.decorator.ts が request.user を返し、GoogleAuthGuard がその値を設定します。記事一覧と詳細の GET は任意の CurrentUser を受け取りますがガードを実行せず、全体のガードは ThrottlerGuard です。両 presenter は利用者不明なら favorited を false にし、件数は独立に集計します。これは[旧試験の観測](transport.md)と整合します。今回の [記事 SQL](../apps/server/articles/article-sql.nx) は同じ DB の閲覧者と登録行を照合します。件数1で登録者は true、他者・匿名・失効後は false になることを確認しました。
 
-- [check_identity.py](../tools/check_identity.py) はローカルの署名発行者と専用 PostgreSQL で拒否、期限、同時更新、登録競合、再起動、失効と確定前後の切断を調べます。[Google 用の検査](../tools/google_contract.py)は外向きの HTTPS 通信を試験用発行者に置換します。Google の実アカウント、TLS、同意画面、実鍵の更新は未検証です。
+- [check_identity.py](../tools/check_identity.py) はローカルの署名発行者と専用 PostgreSQL で拒否、期限、同時更新、登録競合、再起動、失効と確定前後の切断を調べます。[Google 用の検査](../tools/google_contract.py)は外向きの HTTPS 通信を試験用発行者に置換します。登録保留の満杯試験では一時コピーの上限を2に縮めます。503 のときは SDK が削除も含めて Set-Cookie を送らないこと、既存の保留を維持し、ログアウトで空きが戻ることを調べます。Google の実アカウント、実環境の TLS、同意画面、実鍵の更新は未検証です。
 - [認証画面](../tools/identity_browser.py)と[記事試験](../tools/check_article_replay.py)で Chrome、API、DB を照合します。いずれも Debug・Release の1・4ワーカーで API を確認し、4ワーカーで Chrome を使います。--native-only は画面を省きます。
-- state と保留の照合値は各2048件までの単一プロセス内にあります。再起動後の認可途中や登録保留はログインからやり直します。確定済みセッションは同じ鍵と DB で再開できます。複数の中継間での共有、鍵のローテーション、負荷制限、運用監視、実環境への配備、macOS arm64 以外での検証は残っています。
+- state と保留の照合値は各2048件までの単一プロセス内にあります。再起動後の認可途中や登録保留はログインからやり直します。確定済みセッションは同じ鍵と DB で再開できます。複数の API プロセス間での共有、鍵のローテーション、負荷制限、運用監視、実環境への配備、macOS arm64 以外での検証は残っています。

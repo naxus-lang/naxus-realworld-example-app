@@ -8,7 +8,7 @@ import { InputError } from "./input-error.nx";
 class ArticleWrite {
   constructor(private codes: ErrorCode, private cookies: SessionCookies) {}
 
-  actor(): string { return this.cookies.articleActor(); }
+  actor(): string { return this.cookies.accessReference(); }
 
   response(value: string, success: double): HttpResponse {
     if (value == "invalid") { return this.failure(400.0, "", "Invalid operation key or article version"); }
@@ -45,8 +45,9 @@ class ArticleWrite {
   }
 
   session(req: HttpRequest): int {
+    if (this.cookies.unique(req) == false) { return 400; }
     if (this.cookies.verified(req) == false) { return 403; }
-    let actor = this.cookies.articleActor();
+    let actor = this.cookies.accessReference();
     if (actor == "") { return 401; }
     // Detect an account change between browser preflight and transmission.
     // This hint can only deny a write. API callers may omit it.

@@ -1,62 +1,20 @@
 """Exercise the Native API against a loopback HTTPS issuer only."""
 import argparse
 import concurrent.futures
-import contextlib
-import json
 from http.cookies import SimpleCookie
 from pathlib import Path
 import runpy
-import ssl
 from tempfile import TemporaryDirectory
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
 from article_db import COMPILER, database
-from auth_support import Issuer, PrivateServer, Provider, call, keypair
+from auth_support import call, keypair, local_tls
+from session_fixture import FixtureKeys
 from check_article_replay import workers
 from check_workspace import copy_workspace
 from tags_server import native
-
-
-class TlsIssuer(Issuer):
-    protocol_version = "HTTP/1.1"
-
-    def send(self, body, mime="application/json"):
-        data = json.loads(body)
-        fault = self.server.provider.fault
-        if self.path == "/jwks":
-            if fault == "ambiguous":
-                data["keys"].append(data["keys"][0])
-            if fault == "usage":
-                data["keys"][0]["use"] = "enc"
-            if fault == "algorithm":
-                data["keys"][0]["alg"] = "RS512"
-        encoded = json.dumps(data, indent=2).encode()
-        if self.path == "/token" and fault == "duplicate":
-            encoded = b'{"id_token":"", ' + encoded[1:]
-        super().send(b" \r\n" + encoded + b"\n", mime)
-
-
-@contextlib.contextmanager
-def issuer(certs):
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(certs / "chain.pem", certs / "server.key")
-    with PrivateServer(("127.0.0.1", 0), TlsIssuer) as httpd:
-        httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
-        host = f"https://localhost:{httpd.server_port}"
-        provider = Provider()
-        provider.issuer = host
-        provider.issuers = (host,)
-        provider.origin = "https://app.example.invalid"
-        httpd.provider = provider
-        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield httpd.server_port, provider
-        finally:
-            httpd.shutdown()
-            thread.join()
 
 
 def begin(port, provider):
@@ -80,9 +38,14 @@ def begin(port, provider):
 def callback(port, path, cookie, expected):
     status, headers, body = call(port, "GET", path, cookie)
     assert status == 302, status
-    headers = dict(headers)
-    assert headers["Location"] == expected, (headers["Location"], expected)
-    assert SimpleCookie(headers["Set-Cookie"])["login-state"]["max-age"] == "0"
+    assert dict(headers)["Location"] == expected
+    cookies = [SimpleCookie(v) for k, v in headers if k.lower() == "set-cookie"]
+    state, = [value["login-state"] for value in cookies if "login-state" in value]
+    assert state["max-age"] == "0" and state["secure"] and state["httponly"]
+    if expected.startswith("/login?"):
+        assert len(cookies) == 1
+    else:
+        assert len(cookies) == 6
     assert b"id_token" not in body and b"code=" not in body
 
 
@@ -176,28 +139,20 @@ def main():
         certs = root / "certs"
         certs.mkdir()
         runpy.run_path(str(compiler / "scripts/bootstrap/http-tls.py"))["certificates"](certs)
-        with issuer(certs) as (tls_port, provider), database() as (_, env):
-            env.update(
-                REALWORLD_GOOGLE_CLIENT_ID=provider.client_id,
-                REALWORLD_GOOGLE_CLIENT_SECRET=provider.secret,
-                REALWORLD_ORIGIN=provider.origin,
-                SSL_CERT_FILE=str(certs / "root.pem"),
-                SSL_CERT_DIR=str(certs),
-            )
+        with local_tls(certs) as (_, provider), database() as (_, env):
+            keys = FixtureKeys(provider, certs)
             for count in ((4,) if args.quick else (1, 4)):
                 app = root / f"app{count}"
                 app.mkdir()
                 copy_workspace(app, fixture=False)
                 workers(app, compiler, count)
-                fixture = Path(__file__).parent / "fixtures/google-endpoints.nx"
-                (app / "apps/server/auth/google-endpoints.nx").write_text(
-                    fixture.read_text().replace("PORT", str(tls_port)))
-                with native(app, args.profile, env) as port:
+                settings = keys.install(app, env)
+                with native(app, args.profile, settings) as port:
                     path, browser = exercise(port, provider)
-                with native(app, args.profile, env) as port:
+                with native(app, args.profile, settings) as port:
                     callback(port, path, browser, "/login?error=invalid_token")
                 if count == 4 and not args.quick:
-                    limits(app, args.profile, env, provider)
+                    limits(app, args.profile, settings, provider)
                 print(f"native OIDC passed for {count} workers ({args.profile})")
 
 

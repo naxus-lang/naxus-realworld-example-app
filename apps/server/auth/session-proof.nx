@@ -1,0 +1,89 @@
+import { AuthCrypto, Base64Url } from "@naxus/crypto";
+
+class SessionProof {
+  split(identity: string): int { return identity.indexOf(" "); }
+
+  digest(value: string): string {
+    let auth = new AuthCrypto {};
+    return auth.sha256(value);
+  }
+
+  known(name: string): boolean {
+    if (name == "access-token") { return true; }
+    if (name == "refresh-token") { return true; }
+    if (name == "pending-registration") { return true; }
+    if (name == "login-state") { return true; }
+    if (name == "csrf-session-id") { return true; }
+    if (name == "XSRF-TOKEN") { return true; }
+    return false;
+  }
+
+  // Http.cookie deliberately represents both absence and duplicates as
+  // empty. Do not let a duplicate access cookie select the refresh fallback.
+  unique(line: string): boolean {
+    let seen = new List<string> {};
+    let start = 0;
+    let name = true;
+    for (let i = 0; i < line.length(); i = i + 1) {
+      let c = line.codePointAt(i);
+      if (c == 59) {
+        start = i + 1;
+        name = true;
+      } else {
+        if (name) {
+          if (start == i) {
+            if (c == 32) { start = i + 1; }
+            if (c == 9) { start = i + 1; }
+          }
+          if (c == 61) {
+            let key = line.substring(start, i);
+            if (this.known(key)) {
+              for (let k = 0; k < seen.length(); k = k + 1) {
+                if (seen[k] == key) { return false; }
+              }
+              seen.add(key);
+            }
+            name = false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  hex(value: string, count: int): boolean {
+    if (value.byteLength() != count) { return false; }
+    if (value.length() != count) { return false; }
+    for (let i = 0; i < count; i = i + 1) {
+      if ("0123456789abcdef".contains(value.charAt(i)) == false) { return false; }
+    }
+    return true;
+  }
+
+  randomHex(count: int): string {
+    let auth = new AuthCrypto {};
+    let codec = new Base64Url {};
+    let bytes = codec.decode(auth.randomUrl(count));
+    if (bytes.valid == false) { return ""; }
+    if (bytes.size != count) { return ""; }
+    return auth.hex(bytes.data.slice(0, count));
+  }
+
+  valid(keyText: string, browser: string, value: string): boolean {
+    let codec = new Base64Url {};
+    let key = codec.decode(keyText);
+    if (key.valid == false) { return false; }
+    if (key.size < 32) { return false; }
+    let auth = new AuthCrypto {};
+    return auth.verifyHmacSha256(key.data.slice(0, key.size), "csrf-v1." + browser, value);
+  }
+
+  tag(keyText: string, browser: string): string {
+    let codec = new Base64Url {};
+    let key = codec.decode(keyText);
+    if (key.valid == false) { return ""; }
+    if (key.size < 32) { return ""; }
+    let auth = new AuthCrypto {};
+    return auth.hmacSha256(key.data.slice(0, key.size), "csrf-v1." + browser);
+  }
+}

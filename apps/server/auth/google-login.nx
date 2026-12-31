@@ -8,7 +8,6 @@ class GoogleLogin {
   constructor(private config: GoogleSettings, private flows: LoginFlows, private tokens: IdentityTokens) {}
 
   issuer(value: string): boolean { return this.config.issuer(value); }
-  legacy(): boolean { return this.config.legacy(); }
 
   // The provider's parameter names are plain ASCII. Decode values exactly
   // once with Http.queryValues after checking the entire set of names.
