@@ -108,7 +108,11 @@ def update_transport_server(server):
         original = path.read_text()
         lines = []
         for line in original.splitlines(keepends=True):
-            if line.startswith("import { ") and ' from "@naxus/http/' in line:
+            # Only the pinned handlers used the old per-class HTTP paths.
+            # Native login imports request helpers, not controller classes.
+            if (line.startswith("import { ") and ' from "@naxus/http/' in line
+                    and not (path == server / "auth/login-flows.nx"
+                             and ' from "@naxus/http/request-io"' in line)):
                 name = line.split()[2]
                 assert (name, "@naxus/http") in boundaries.sdk_exports("server"), (path, name)
                 line = f'import {{ {name} }} from "@naxus/http";\n'
@@ -312,8 +316,64 @@ def modules(root):
         print(member, "public declarations checked, debug + release, no executable")
 
 
+def auth_imports(root):
+    """Each member of an import list must be allowed at its own call site."""
+    copy_workspace(root, fixture=False)
+    boundaries.check(root)
+    server = root / "apps/server"
+    for file, sources in boundaries.AUTH_IMPORTS.items():
+        used = set(boundaries.imports(server / file))
+        for source, names in sources.items():
+            assert {name for name, path in used if path == source} == names, (file, source)
+
+    def reject_import(path, line, reason):
+        original = path.read_text() if path.exists() else None
+        path.write_text(line + "\n" + (original or ""))
+        try:
+            boundaries.check(root)
+        except ValueError as error:
+            assert str(error) == f"{path}: {reason}", error
+        else:
+            raise AssertionError((path, line))
+        finally:
+            if original is None:
+                path.unlink()
+            else:
+                path.write_text(original)
+
+    for member in boundaries.APPS:
+        base = root / boundaries.MEMBERS[member]
+        probe = base / "auth/import-probe.nx"
+        for source, name in (("@naxus/process/environment", "Environment"),
+                             ("@naxus/http/request-io", "nx_web_now")):
+            reject_import(probe, f'import {{ {name} }} from "{source}";',
+                          f"non-public import {name} from {source}")
+
+    login = server / "auth/google-login.nx"
+    for names, denied in (("SignInHttps, /* second */ JsonDocument", "JsonDocument"),
+                          ("Wrong, FormField", "Wrong"), ("SignInHttps, FormField, AuthCrypto", "AuthCrypto"),
+                          ("SignInHttps FormField", None), ("SignInHttps,", None)):
+        reason = f"non-public import {denied} from @naxus/http-client" if denied else "unsupported import syntax"
+        reject_import(login, f'import {{ {names} }} from "@naxus/http-client";', reason)
+    # Exercise the legacy HTTP import translation without requiring Git
+    # history or substituting the old handlers for the application.
+    fixture = root / "transport/auth"
+    fixture.mkdir(parents=True)
+    current = server / "auth/login-flows.nx"
+    shutil.copyfile(current, fixture / current.name)
+    handler = fixture / "auth-controller.nx"
+    handler.write_text('import { Get } from "@naxus/http/get";\n')
+    update_transport_server(fixture.parent)
+    assert (fixture / current.name).read_bytes() == current.read_bytes()
+    assert handler.read_text() == 'import { Get } from "@naxus/http";\n'
+    boundaries.check(root)
+    print("Native authentication imports checked by member, file, name and source")
+
+
 def main():
     boundaries.check(ROOT)
+    with TemporaryDirectory() as temp:
+        auth_imports(Path(temp).resolve())
     modules(ROOT)
     for app in boundaries.APPS:
         success(cli(ROOT, app, "check"))

@@ -64,6 +64,39 @@ SDK = {
     },
 }
 
+# Native authentication uses these SDK names only in the indicated files.
+# In particular, the request and I/O helpers are not general server imports.
+AUTH_IMPORTS = {
+    "auth/google-settings.nx": {
+        "@naxus/process/environment": {"Environment"},
+        "@naxus/http-client": {"PublicJson"},
+    },
+    "auth/google-login.nx": {
+        "@naxus/http-client": {"SignInHttps", "FormField"},
+        "@naxus/crypto": {"AuthCrypto"},
+    },
+    "auth/identity-json.nx": {
+        "@naxus/io/json-fields": {"JsonFields"},
+        "@naxus/json": {"JsonSyntax"},
+        "@naxus/io/io-ffi": {"nx_sys_streams_ascii"},
+    },
+    "auth/identity-tokens.nx": {
+        "@naxus/crypto": {"Base64Url", "RsaJwk", "Rs256"},
+        "@naxus/http-client": {"SignInHttps", "JsonDocument"},
+        "@naxus/io/io-ffi": {"nx_io_decode"},
+        "@naxus/io/json-fields": {"JsonFields"},
+        "@naxus/process/unix-clock": {"UnixClock"},
+    },
+    "auth/login-flows.nx": {
+        "@naxus/crypto": {"AuthCrypto"},
+        "@naxus/http/request-io": {"nx_web_acquire", "nx_web_now", "nx_web_array_init",
+                                   "nx_web_array_number", "nx_web_array_read", "nx_web_array_write"},
+        "@naxus/io/io-ffi": {"nx_io_decode"},
+        "@naxus/io/text-reader": {"TextReader"},
+    },
+}
+
+
 def sdk_exports(member):
     for source, items in SDK.get(member, {}).items():
         for name in (items,) if isinstance(items, str) else items:
@@ -79,10 +112,24 @@ def imports(path):
     for token in tokens:
         if token != "import":
             continue
-        opening, name, closing, keyword, source = (next(tokens, "") for _ in range(5))
-        if (opening, closing, keyword) != ("{", "}", "from") or source[:1] not in ('"', "'"):
+        if next(tokens, "") != "{":
             raise ValueError(f"{path}: unsupported import syntax")
-        yield name, source[1:-1]
+        names = []
+        while True:
+            name = next(tokens, "")
+            if not name.isidentifier():
+                raise ValueError(f"{path}: unsupported import syntax")
+            names.append(name)
+            separator = next(tokens, "")
+            if separator == "}":
+                break
+            if separator != ",":
+                raise ValueError(f"{path}: unsupported import syntax")
+        keyword, source = next(tokens, ""), next(tokens, "")
+        if keyword != "from" or len(source) < 2 or source[0] not in ('"', "'") or source[-1] != source[0]:
+            raise ValueError(f"{path}: unsupported import syntax")
+        for name in names:
+            yield name, source[1:-1]
 
 
 def check(root: Path):
@@ -113,6 +160,7 @@ def check(root: Path):
         if manifest.get("dependencies", {}) != dependencies or manifest.get("dev-dependencies"):
             raise ValueError(f"{member}: dependency boundary")
         for path in base.rglob("*.nx"):
+            allowed = AUTH_IMPORTS.get(path.relative_to(base).as_posix(), {}) if member == "server" else {}
             for name, source in imports(path):
                 if source.startswith(("./", "../")) and (path.parent / source).resolve().is_relative_to(base):
                     continue
@@ -121,7 +169,7 @@ def check(root: Path):
                 if (member == "client" and path == base / "initial/public-reads.nx"
                         and source == "@naxus/public-get" and name in ("PublicApi", "PublicPath")):
                     continue
-                if (name, source) in sdk_exports(member):
+                if (name, source) in sdk_exports(member) or name in allowed.get(source, ()):
                     continue
                 if member not in APPS or PUBLIC.get(source) != name:
                     raise ValueError(f"{path}: non-public import {name} from {source}")
