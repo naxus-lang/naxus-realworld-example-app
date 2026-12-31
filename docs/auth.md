@@ -2,7 +2,17 @@
 
 [起動手順](../README.md#ローカルで画面を起動する)はローカルの署名発行者、専用の PostgreSQL、ループバックのブラウザを使います。Google へ接続しません。ログインの選択肢は試験用発行者にだけあります。Native は固定 Cookie や利用者名で認証しません。
 
-## 責務と起動
+## Native API での Google 本人確認（M32.5.1）
+
+[認可開始と交換](../apps/server/auth/google-login.nx)、[本人確認](../apps/server/auth/identity-tokens.nx)、[一時状態](../apps/server/auth/login-flows.nx)を Native API で実行できます。既存のアカウントは `/`、未登録は `/register` に分岐します。メールの一致だけでアカウントを結び付けません。この経路で行うのは分岐までです。登録保留情報の引き渡しとセッション発行は M32.5.2 の範囲です。従来の画面試験とセッションを伴う起動には、引き続き下記の中継を使います。
+
+- Native の直接経路には開発 SDK と `realworld_auth` 接続を使います。API プロセスに `REALWORLD_ORIGIN`（HTTPS、ポート省略可、末尾スラッシュ・パスなし）、`REALWORLD_GOOGLE_CLIENT_ID`、`REALWORLD_GOOGLE_CLIENT_SECRET` を設定します。戻り先はその origin に `/api/auth/callback` を加えた固定 URL です。`REALWORLD_BRIDGE` を設定する従来の起動では Native の認可開始を無効にします。
+- `GET /api/auth/login/google` は固定の [Google エンドポイント](../apps/server/auth/google-endpoints.nx) へ 302 を返します。認可コードと state を含む URL、Cookie、フォーム、ID トークンをログに残さず、外側で HTTPS、`Cache-Control: no-store`、`Referrer-Policy: no-referrer` を維持します。
+- プロセス内のワーカーで最大2,048件を共有します。開始ブラウザに結び付けた state を5分以内に1回だけ消費し、排他を解放してから交換します。取消や交換失敗も再利用できません。満杯の間は新しい開始に 503 を返します。再起動や別個体への到着時は再ログインします。複数個体では開始からコールバックまで同一個体に振り分けるとやり直しを減らせます。
+- 鍵は確認ごとに HTTPS で取得し、該当する `kid` が一つだけの場合に RS256 を検証します。Google の2つの issuer 表記を同じ provider に対応付け、署名と claim の検査後に provider と `sub` を照合します。
+- 実 Google への接続は試験対象外です。`python3 tools/check_native_oidc.py` と `python3 tools/check_native_oidc.py --profile release` は一時ワークスペースの接続先をローカル発行者に入れ替え、開発 SDK、テスト専用 CA、使い捨て鍵、専用 PostgreSQL で確認します。入口に Python の中継を挟みません。期限試験は一時コピーで5分の定数を照合して短縮します。
+
+## 従来の中継での責務と起動
 
 - [認可コード処理](../apps/server/identity/oidc.py)、[署名・Cookie・CSRF](../apps/server/identity/credentials.py)、[同一オリジンの API 中継](../apps/server/identity/gateway.py)を Python 側に置きました。現行の Native のリダイレクトはローカルパスに限定されています。Google への遷移と鍵の取り扱いには既存の HTTPS、PyJWT、cryptography を使います。依存は [requirements.txt](../tools/requirements.txt) に固定しています。
 - Google 用の入口は [identity.service.google_api](../apps/server/identity/service.py) です。apps/server をモジュールの探索先に置き、HTTPS の origin（パスなし）、client_id、client_secret、RSA 秘密鍵オブジェクト（2048ビット以上）、独立の csrf_key（乱数32バイト以上）、start_native を渡します。認可の戻り先は origin に /api/auth/callback を付けた値です。受信した Host は使いません。

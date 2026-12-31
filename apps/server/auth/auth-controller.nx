@@ -15,10 +15,13 @@ import { LogoutDto } from "contracts/logout-dto";
 import { ErrorCode } from "error-code/error-code";
 import { InputError } from "../input-error.nx";
 import { SessionCookies } from "./session-cookies.nx";
+import { GoogleLogin } from "./google-login.nx";
+import { LoginFlows } from "./login-flows.nx";
 
 @Controller("/api/auth")
 class AuthController {
-  constructor(private store: SessionStore, private cookies: SessionCookies, private codes: ErrorCode) {}
+  constructor(private store: SessionStore, private cookies: SessionCookies, private codes: ErrorCode,
+    private google: GoogleLogin, private flows: LoginFlows) {}
 
   @Head("/check-session")
   sessionHeaders(req: HttpRequest) {
@@ -44,11 +47,50 @@ class AuthController {
     return Http.json(result);
   }
 
-  // The adapter consumes the authorization code, verifies Google and sends
-  // only validated claims. Never accept a browser-supplied subject or email.
+  @Get("/login/google")
+  startGoogle(req: HttpRequest) {
+    let binding = this.google.start();
+    if (binding == "") { return this.unavailable(); }
+    Http.setCookie("login-state", binding, this.cookies.options("/api/auth", 300));
+    return new HttpResponse { status: 302.0, body: "", contentType: "" };
+  }
+
   @Get("/callback")
   callback(req: HttpRequest) {
-    if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
+    if (this.google.legacy()) {
+      if (this.cookies.trusted() == false) { return this.failure(403.0, "", "Untrusted request"); }
+      return this.bridgeCallback(req);
+    }
+    Http.clearCookie("login-state", this.cookies.options("/api/auth", 300));
+    if (this.google.validQuery(req.query) == false) { return Http.redirect("/login?error=invalid_token"); }
+    let query = Http.queryValues(req.query);
+    if (query.valid() == false) { return Http.redirect("/login?error=invalid_token"); }
+    if (query.hasNul("state")) { return Http.redirect("/login?error=invalid_token"); }
+    if (query.count("state") != 1) { return Http.redirect("/login?error=invalid_token"); }
+    let saved = this.flows.take(query.first("state"), Http.cookie("login-state"));
+    if (saved == "") { return Http.redirect("/login?error=invalid_token"); }
+    if (query.count("error") == 1) {
+      if (query.count("code") != 0) { return Http.redirect("/login?error=invalid_token"); }
+      return Http.redirect("/login?error=access_denied");
+    }
+    let code = query.first("code");
+    if (code == "") { return Http.redirect("/login?error=no_code"); }
+    if (query.hasNul("code")) { return Http.redirect("/login?error=invalid_token"); }
+    if (query.count("iss") == 1) {
+      if (query.hasNul("iss")) { return Http.redirect("/login?error=invalid_token"); }
+      if (this.google.issuer(query.first("iss")) == false) { return Http.redirect("/login?error=invalid_token"); }
+    }
+    let identity = this.google.exchange(code, saved);
+    if (identity == "missing") { return Http.redirect("/login?error=no_id_token"); }
+    if (identity == "") { return Http.redirect("/login?error=invalid_token"); }
+    let choice = this.store.googleAccount(identity);
+    if (choice == "existing") { return Http.redirect("/"); }
+    if (choice == "pending") { return Http.redirect("/register"); }
+    return this.unavailable();
+  }
+
+  // Compatibility for the authenticated legacy adapter until #68.
+  bridgeCallback(req: HttpRequest): HttpResponse {
     let sub = req.headers.get("x-provider-sub");
     if (sub == null) { return Http.redirect("/login?error=invalid_token"); }
     let digest = Http.cookie("new-digest");

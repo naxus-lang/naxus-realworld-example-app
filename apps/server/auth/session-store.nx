@@ -1,6 +1,22 @@
 import { SessionQuery } from "./session-query.nx";
 
 class SessionStore {
+  // The native callback only selects the registration branch. It cannot
+  // issue session directives to the browser or join accounts by email.
+  googleAccount(identity: string): string {
+    for (let i = 0; i < identity.length(); i = i + 1) {
+      if (identity.codePointAt(i) == 32) {
+        let args = new List<string> {};
+        args.add(identity.substring(0, i));
+        let query = new SessionQuery { sql: 'SELECT CASE WHEN EXISTS (SELECT 1 FROM realworld."Account" a ' +
+          'JOIN realworld."User" u ON a."userId"=u.id WHERE a.provider=$$google$$ AND a.sub=$1) ' +
+          'THEN $$existing$$ ELSE $$pending$$ END AS result' };
+        return query.run(args);
+      }
+    }
+    return "unknown";
+  }
+
   member(): string {
     return 'SELECT json_build_object($$sid$$,r.id::text,$$id$$,u."publicId",$$username$$,u.username,' +
       '$$email$$,u.email,$$bio$$,coalesce(u.bio,$$$$),$$image$$,coalesce(u.image,$$$$))::text AS result ';

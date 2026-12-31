@@ -1,0 +1,80 @@
+import { AuthCrypto } from "@naxus/crypto";
+import { nx_web_acquire, nx_web_now } from "@naxus/http/request-io";
+import { nx_web_array_init, nx_web_array_number, nx_web_array_read, nx_web_array_write } from "@naxus/http/request-io";
+import { nx_io_decode } from "@naxus/io/io-ffi";
+import { TextReader } from "@naxus/io/text-reader";
+import { timingsafe_bcmp } from "./bridge-ffi.nx";
+
+// One exclusive gate per API instance. Its lifetime is the listener's,
+// independent of workers and of the request allocator. Never perform I/O
+// with a permit held. A row is an i64 deadline and 150 ASCII bytes:
+// SHA256url(state secret + browser binding), verifier, nonce.
+class LoginFlows {
+  prefix(slot: int): string {
+    let digits = "0123456789";
+    return digits.charAt(slot / 1000) + digits.charAt(slot / 100 % 10) +
+      digits.charAt(slot / 10 % 10) + digits.charAt(slot % 10);
+  }
+
+  slot(state: string): int {
+    if (state.byteLength() != 47) { return -1; }
+    if (state.length() != 47) { return -1; }
+    let index = 0;
+    for (let i = 0; i < 4; i = i + 1) {
+      let digit = state.codePointAt(i) - 48;
+      if (digit < 0) { return -1; }
+      if (digit > 9) { return -1; }
+      index = index * 10 + digit;
+    }
+    if (index >= 2048) { return -1; }
+    return index;
+  }
+
+  put(secret: string, browser: string, verifier: string, nonce: string): string {
+    let auth = new AuthCrypto {};
+    let row = auth.sha256Url(secret + browser) + verifier + nonce;
+    if (row.byteLength() != 150) { return ""; }
+    let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
+    if (permit == null) { return ""; }
+    if (int(nx_web_array_init(permit, 323584)) == 0) { return ""; }
+    let now = nx_web_now();
+    for (let i = 0; i < 2048; i = i + 1) {
+      let offset = i64(i * 158);
+      let old = nx_web_array_number(permit, offset);
+      if (old < 0) { return ""; }
+      if (old <= now) {
+        if (int(nx_web_array_write(permit, offset, now + 300000, row, CSize(150))) == 0) { return ""; }
+        return this.prefix(i) + secret;
+      }
+    }
+    return "";
+  }
+
+  take(state: string, browser: string): string {
+    let index = this.slot(state);
+    if (index < 0) { return ""; }
+    if (browser.byteLength() != 43) { return ""; }
+    let auth = new AuthCrypto {};
+    let proof = auth.sha256Url(state.substring(4, 47) + browser);
+    let permit = nx_web_acquire(4, 1, 64, nx_web_now() + 1000);
+    if (permit == null) { return ""; }
+    if (int(nx_web_array_init(permit, 323584)) == 0) { return ""; }
+    let offset = i64(index * 158);
+    let deadline = nx_web_array_number(permit, offset);
+    if (deadline <= 0) { return ""; }
+    let empty = new Array<u8, 150> {};
+    if (deadline <= nx_web_now()) {
+      nx_web_array_write(permit, offset, 0, empty.slice(0, 150), CSize(150));
+      return "";
+    }
+    let row = new Array<u8, 150> {};
+    unsafe {
+      if (int(nx_web_array_read(permit, offset + 8, addressOf(&mut row), CSize(150))) == 0) { return ""; }
+      if (int(timingsafe_bcmp(addressOf(&mut row), proof, CSize(43))) != 0) { return ""; }
+    }
+    if (int(nx_web_array_write(permit, offset, 0, empty.slice(0, 150), CSize(150))) == 0) { return ""; }
+    let reader = new TextReader { handle: nx_io_decode(row.slice(43, 150), 0) };
+    reader.check("login");
+    return reader.readAll();
+  }
+}
