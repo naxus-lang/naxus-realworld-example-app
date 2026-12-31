@@ -13,7 +13,7 @@
         @if (image != "") { <p class="byline">画像　{{ image }}</p> }
       }
       @if (kind == "article") {
-        <span class="markdown-source" hidden>{{ text }}</span>
+        <span class="markdown-source">{{ text }}</span>
         <div class="body markdown"></div>
       } @else { <p class="body">{{ text }}</p> }
       <div class="actions">
